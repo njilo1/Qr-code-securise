@@ -180,13 +180,19 @@ def public(b):
 
 
 # ---------------------------------------------------------------- sessions --
+def empreinte(u):
+    """Change avec le PIN : les sessions ouvertes avec l'ancien sont alors fermées."""
+    return hashlib.sha256(u["pin_hash"].encode()).hexdigest()[:16]
+
+
 def utilisateur_courant():
     """Relu dans la base à chaque requête : une suspension coupe la session aussitôt."""
     if "uid" not in session:
         return None
     u = db().execute("SELECT * FROM utilisateurs WHERE id=? AND actif=1", (session["uid"],)).fetchone()
-    if not u:
+    if not u or session.get("v") != empreinte(u):
         session.clear()
+        return None
     return u
 
 
@@ -243,7 +249,7 @@ def connexion():
     if not u:
         return jsonify(ok=False, erreur=err), 403
     session.permanent = True
-    session.update(uid=u["id"], role=u["role"], nom=u["nom"])
+    session.update(uid=u["id"], role=u["role"], nom=u["nom"], v=empreinte(u))
     return jsonify(ok=True, nom=u["nom"], role=u["role"], lots=lots_de(u["id"]))
 
 
@@ -378,7 +384,7 @@ def admin_login():
         u, erreur = essayer_pin(request.form.get("pin", ""), "admin")
         if u:
             session.permanent = True
-            session.update(uid=u["id"], role="admin", nom=u["nom"])
+            session.update(uid=u["id"], role="admin", nom=u["nom"], v=empreinte(u))
             return redirect(url_for("admin"))
         err = erreur
     return render_template("connexion.html", err=err)
@@ -434,6 +440,7 @@ def admin():
     lots = {v["id"]: lots_de(v["id"]) for v in vendeurs}
     membre = next((v for v in vendeurs if v["id"] == request.args.get("membre", type=int)
                    and v["role"] == "vendeur"), None)
+    a_changer = next((v for v in vendeurs if v["id"] == request.args.get("pin", type=int) and not v["supprime"]), None)
     pages = max(1, -(-q("SELECT COUNT(*) FROM journal").fetchone()[0] // PAR_PAGE))
     page = min(max(request.args.get("page", 1, type=int), 1), pages)
     journal = q("""SELECT j.*, b.numero, u.nom unom FROM journal j LEFT JOIN billets b ON b.id=j.billet_id
@@ -447,7 +454,7 @@ def admin():
                     " ORDER BY numero LIMIT 50", (like, like, recherche.lstrip("0") or "0")).fetchall()
     choisi = request.args.get("pass") if request.args.get("pass") in PRIX else None
     jours, courbes = evolution_ventes()
-    return render_template("admin.html", lots=lots, membre=membre, plages=plages(), jours=jours, courbes=courbes, choisi=choisi,
+    return render_template("admin.html", a_changer=a_changer, lots=lots, membre=membre, plages=plages(), jours=jours, courbes=courbes, choisi=choisi,
                            detail=ventes_par_vendeur(choisi) if choisi else [], stats=stats, par_type=par_type, vendeurs=vendeurs, page=page, pages=pages,
                            journal=journal, trouves=trouves, recherche=recherche, nom=session["nom"],
                            total=sum(stats.values()))
@@ -500,6 +507,25 @@ def admin_basculer(uid):
         u = db().execute("SELECT nom, actif FROM utilisateurs WHERE id=? AND pin_hash<>''", (uid,)).fetchone()
         if u:
             flash(f"{u['nom']} peut de nouveau se connecter." if u["actif"] else f"{u['nom']} est suspendu.")
+    return redirect(url_for("admin", vue="equipe"))
+
+
+@app.post("/admin/utilisateur/<int:uid>/pin")
+@connecte("admin")
+def admin_pin(uid):
+    u = db().execute("SELECT * FROM utilisateurs WHERE id=? AND pin_hash<>''", (uid,)).fetchone() or abort(404)
+    pin = request.form.get("pin", "").strip()
+    pris = any(check_password_hash(x["pin_hash"], pin)
+               for x in db().execute("SELECT pin_hash FROM utilisateurs WHERE id<>? AND pin_hash<>''", (uid,)))
+    if len(pin) < 4 or pris:
+        flash("PIN trop court ou déjà utilisé par quelqu'un d'autre.", "erreur")
+        return redirect(url_for("admin", vue="equipe", pin=uid))
+    nouveau = generate_password_hash(pin)
+    db().execute("UPDATE utilisateurs SET pin_hash=? WHERE id=?", (nouveau, uid))
+    db().commit()
+    if uid == session["uid"]:      # l'admin qui change son propre PIN reste connecté
+        session["v"] = empreinte({"pin_hash": nouveau})
+    flash(f"PIN de {u['nom']} modifié.")
     return redirect(url_for("admin", vue="equipe"))
 
 

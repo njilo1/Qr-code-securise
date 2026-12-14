@@ -102,11 +102,18 @@
   {% for v in vendeurs %}{% set vend = v.role == 'vendeur' %}{% set total = taille(lots[v.id])|int %}<tbody class="membre">
    <tr><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><span class="son-nom">{{ v.nom }} {{ etat_membre(v) }}</span><small>{% if not vend %}{{ roles[v.role] }}{% elif v.supprime %}Compte fermé{% else %}{{ nb(lots[v.id]|length, 'lot') }}, {{ nb(total, 'billet') }}{% endif %}</small></div></div></td>
     <td class="n" data-label="Vendus">{% if vend %}{{ v.vendus }}{% if total %} sur {{ total }}{% endif %}{% endif %}</td><td class="n" data-label="Espèces">{{ fcfa(v.especes) if vend else '' }}</td><td class="n" data-label="Mobile Money">{{ fcfa(v.momo) if vend else '' }}</td>
-    <td class="n">{{ acces(v) }}</td></tr>
+    <td class="n">{{ acces(v) }}{% if not v.supprime %}<a class="lien-pin" href="/admin?vue=equipe&amp;pin={{ v.id }}#pin">Changer le PIN<span class="lu"> de {{ v.nom }}</span></a>{% endif %}</td></tr>
    {% if vend and not v.supprime %}<tr class="rang-lots"><td colspan="5"><div class="mes-lots"><ul>{% for l in lots[v.id] %}<li>{{ pass(l.type) }}<span>{{ '%03d'|format(l.debut) }} à {{ '%03d'|format(l.fin) }}</span></li>{% else %}<li class="muted">Aucun lot attribué</li>{% endfor %}</ul><a href="/admin?vue=equipe&amp;membre={{ v.id }}#lots">Modifier les lots<span class="lu"> de {{ v.nom }}</span></a></div></td></tr>{% endif %}
   </tbody>{% endfor %}</table></div>
   <p class="muted" style="margin-top:12px">Chaque vendeur doit reverser ses espèces. Le Mobile Money arrive sur le compte de l'AE : vérifiez les références dans l'export.</p></section>
- {% if membre %}
+ {% if a_changer %}
+ <section class="carte" id="pin"><h2>PIN de {{ a_changer.nom }}</h2>
+  <form method="post" action="/admin/utilisateur/{{ a_changer.id }}/pin" class="formulaire">
+   <label for="n-pin">Nouveau PIN (4 chiffres ou plus)</label><input id="n-pin" name="pin" required minlength="4" inputmode="numeric" autocomplete="off">
+   <button class="btn">Enregistrer le PIN</button>
+   <a class="btn sec" href="/admin?vue=equipe">Annuler</a>
+  </form></section>
+ {% elif membre %}
  <section class="carte" id="lots"><h2>Lots de {{ membre.nom }}</h2>
   <form method="post" action="/admin/utilisateur/{{ membre.id }}/lots" class="formulaire">
    {{ choix_lots(lots[membre.id]) }}
@@ -177,13 +184,14 @@ matchMedia('(min-width:821px)').addEventListener('change', () => { if (menu.clas
 {% if vue == 'equipe' %}<script>
 const role = document.getElementById('m-role'), choix = document.querySelector('.lots');
 const majLots = () => {
+  if (!choix) return;
   if (role) { const v = role.value === 'vendeur'; choix.classList.toggle('cache', !v); choix.disabled = !v; }
   choix.querySelectorAll('.lot-type').forEach(d => {
     const coche = d.querySelector('[type=checkbox]').checked, duo = d.querySelector('.duo');
     duo.classList.toggle('cache', !coche); duo.querySelectorAll('input').forEach(i => i.required = coche);
   });
 };
-choix.onchange = majLots; if (role) role.onchange = majLots; majLots();
+if (choix) choix.onchange = majLots; if (role) role.onchange = majLots; majLots();
 </script>{% endif %}
 {% if vue in ('accueil','journal','pass') %}<script>setInterval(() => { if (!document.querySelector('.cote.ouvert')) location.reload(); }, 30000)</script>{% endif %}
 {% endblock %}
