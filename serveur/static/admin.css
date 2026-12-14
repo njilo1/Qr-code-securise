@@ -1,0 +1,174 @@
+/* Tableau de bord : barre latérale et cartes */
+body{--cote:248px;--fond:#f5f3f4}
+.coquille{display:grid;grid-template-columns:var(--cote) minmax(0,1fr);min-height:100vh;min-height:100dvh}
+.cote{background:#250a0f;color:#fff;display:flex;flex-direction:column;gap:4px;padding:20px 14px;position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto}
+.marque{display:flex;align-items:center;gap:10px;padding:0 6px 20px;line-height:1.25}
+.marque img{width:40px;height:40px}.marque small{display:block;color:#d9b9be;font-size:13px}
+.cote nav{display:flex;flex-direction:column;gap:4px}
+.cote a,.cote button{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:var(--rayon-petit);background:none;color:#f3e4e6;font:inherit;font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap}
+.cote a:hover,.cote button:hover{background:#3d141b;color:#fff}
+.cote a[aria-current="page"]{background:var(--rouge);color:#fff}
+.cote .outils{margin-top:auto;padding-top:16px;border-top:1px solid #4a2229}
+.cote :focus-visible{outline-color:#fff}
+.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+.contenu{padding:28px clamp(16px,3vw,40px) 48px;max-width:1240px;width:100%}
+.entete{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.entete h1{font-size:26px}
+.entete p{color:var(--gris);font-size:14px;margin-top:4px}
+.bouton{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--rayon-petit);border:1px solid var(--bord-fort);background:var(--surface);color:var(--txt);font-weight:700;font-size:15px;text-decoration:none}
+.bouton:hover{background:var(--rouge-clair)}
+
+.grille{display:grid;gap:16px;margin-bottom:16px}
+.quatre{grid-template-columns:repeat(4,minmax(0,1fr))}
+.bilan{grid-template-columns:repeat(3,minmax(0,1fr))}
+.deux{grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}
+.equipe{grid-template-columns:minmax(0,1fr) 320px;align-items:start}
+.carte{margin:0;padding:20px;border-radius:16px}
+.pile{display:grid;gap:16px}
+.carte>h2{margin-bottom:14px}
+.titre-carte{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+.titre-carte a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600}
+
+.chiffre .haut{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--gris);font-size:14px;font-weight:600}
+.pastille{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--rouge-clair);color:var(--rouge)}
+.chiffre strong{display:block;font-size:30px;line-height:1.15;margin-top:10px;font-variant-numeric:tabular-nums}
+.chiffre strong small{font-size:15px;color:var(--gris);font-weight:600}
+.chiffre p{color:var(--gris);font-size:13px;margin-top:4px}
+.chiffre.forte{background:var(--rouge);border-color:var(--rouge);color:#fff}
+.chiffre.forte .haut,.chiffre.forte p,.chiffre.forte strong small{color:#f6d9dd}
+.chiffre.forte .pastille{background:var(--rouge-fonce);color:#fff}
+
+.jauge{height:8px;background:#ebe8e9;border-radius:9px;overflow:hidden}.jauge i{display:block;height:100%;background:var(--rouge);border-radius:9px}
+
+.defile{overflow-x:auto;position:relative}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:11px 10px;border-bottom:1px solid #ebe8e9;white-space:nowrap}
+th{color:var(--gris);font-size:13px;font-weight:600}td.n,th.n{text-align:right}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#faf8f9}
+.personne{display:flex;align-items:center;gap:10px;font-weight:600}
+.avatar{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;background:var(--rouge-clair);color:var(--rouge);font-weight:800}
+tr.suspendu .personne,tr.suspendu td.role{color:var(--gris);text-decoration:line-through}
+td button{min-height:44px;padding:0 14px;font-size:14px}
+.liste{list-style:none;margin:0;padding:0}
+.liste li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #ebe8e9;font-size:14px}
+.liste li:last-child{border-bottom:0}
+.liste b,.liste div>span:not(.avatar){display:block}.liste div>span:not(.avatar),.liste .fin{color:var(--gris);font-size:13px}
+.liste .fin b{color:var(--txt);font-size:14px}
+.liste .fin{text-align:right;white-space:nowrap}
+.vide{color:var(--gris);padding:14px 0}
+
+.formulaire label:first-of-type{margin-top:0}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lots{border:0;margin:14px 0 0;padding:0;min-width:0}
+.lots legend{font-size:14px;font-weight:600;padding:0;margin-bottom:4px}
+.lot-type{border-bottom:1px solid #ebe8e9;padding:2px 0}
+.lot-type:last-child{border-bottom:0}
+.formulaire label.coche-type{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}
+.coche-type input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:var(--rouge)}
+.coche-type .muted{margin-left:auto;font-weight:400;font-size:13px;white-space:nowrap}
+.lot-type .duo{padding-bottom:8px}
+.lot-type .duo label{margin:0 0 4px;font-weight:400;font-size:13px}
+.acces{display:flex;justify-content:flex-end;gap:8px}
+.acces button.danger{color:var(--alerte);border-color:var(--alerte)}
+.acces button.danger:hover{background:var(--alerte-clair)}
+.membres{min-width:0}
+.membres th,.membres td{padding-left:8px;padding-right:8px;border:0}
+.membres thead th,.membres .membre{border-bottom:1px solid var(--bord)}
+.membres .membre:last-child{border-bottom:0}
+.membres tbody tr:hover{background:none}
+.membres .membre tr:first-child td{height:72px;padding-top:10px;padding-bottom:10px}
+.personne small{display:block;font-weight:400;font-size:13px;color:var(--gris)}
+.son-nom{display:flex;align-items:center;gap:8px}
+.membres .rang-lots td{padding-top:0;padding-bottom:8px;padding-left:52px;white-space:normal}
+.mes-lots{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.mes-lots ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));width:100%;gap:8px 12px;list-style:none;margin:0;padding:0}
+.mes-lots li{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+/* toutes les étiquettes de pass du tableau de bord ont la même taille */
+.coquille .pass{width:76px;padding-left:0;padding-right:0;text-align:center}
+.coquille .choix a.pass{justify-content:center;width:112px}
+.mes-lots a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+.lu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.avis{width:min(360px,calc(100vw - 32px));border:1px solid var(--bord);border-radius:16px;padding:24px;text-align:center;color:var(--txt);background:var(--surface);box-shadow:0 24px 60px -20px rgba(40,10,15,.5)}
+.avis::backdrop{background:rgba(20,5,8,.55)}
+.avis[open]{animation:avis .18s cubic-bezier(.16,1,.3,1)}
+@keyframes avis{from{opacity:0;transform:scale(.96)}}
+@media (prefers-reduced-motion:reduce){.avis[open]{animation:none}}
+.avis .signe{font-size:44px;line-height:1.2;margin-bottom:8px}
+.avis p{color:var(--gris);margin-top:8px}
+.avis .btn{margin-top:18px}
+#lots{scroll-margin-top:70px}
+form.ligne{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+form.ligne input{width:auto;flex:1;min-width:140px}
+.recherche{margin-bottom:16px}
+
+/* cartes par type de pass : couleur de la souche */
+.type{--teinte:var(--simple);--sur:var(--txt)}
+.type.VIP{--teinte:var(--vip);--sur:#fff}
+.type.COUPLE{--teinte:var(--couple);--sur:var(--sombre)}
+.type.PREMIUM{--teinte:var(--premium);--sur:var(--sombre)}
+a.type{display:block;color:var(--txt);text-decoration:none;transition:border-color .15s ease-out,transform .15s ease-out}
+a.type:hover{border-color:var(--bord-fort);transform:translateY(-2px)}
+.jeton{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;background:var(--teinte);color:var(--sur)}
+.chiffre p{display:block}
+.barres{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.jour{display:grid;grid-template-rows:18px 56px 18px;justify-items:center;align-items:end;font-size:12px;font-variant-numeric:tabular-nums}
+.jour b{font-size:12px}.jour em{font-style:normal;color:var(--gris)}
+.jour i{width:100%;max-width:28px;min-height:3px;border-radius:5px 5px 0 0;background:var(--teinte)}
+section.type .jour{grid-template-rows:20px 140px 20px}
+.choix{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.choix a.pass{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;font-size:15px;text-decoration:none}
+.choix a[aria-current="page"]{outline:3px solid var(--rouge);outline-offset:2px}
+
+.type.SIMPLE .jeton,.type.SIMPLE .jour i{border:1.5px solid var(--txt)}
+.pages{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;font-size:14px;font-weight:600}
+.bouton.inactif{opacity:.45}
+
+@media (max-width:1100px){.quatre{grid-template-columns:repeat(2,minmax(0,1fr))}.deux,.equipe{grid-template-columns:minmax(0,1fr)}}
+.barre-mobile,.voile,.cote .fermer{display:none}
+@media (max-width:820px){
+  .coquille{grid-template-columns:minmax(0,1fr);align-content:start}
+  .contenu{padding:18px 14px 40px}
+  .js .barre-mobile{display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5;background:#250a0f;color:#fff;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+  .barre-mobile button.burger,.cote button.fermer{display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;color:#fff}
+  .barre-mobile button:hover{background:#3d141b}
+  .barre-mobile :focus-visible{outline-color:#fff}
+  .js .cote{position:fixed;z-index:11;top:0;bottom:0;left:0;width:min(290px,84vw);height:auto;overscroll-behavior:contain;transform:translateX(-100%);visibility:hidden;transition:transform .22s cubic-bezier(.16,1,.3,1),visibility 0s .22s}
+  .js .cote.ouvert{transform:none;visibility:visible;transition:transform .22s cubic-bezier(.16,1,.3,1)}
+  .js .cote button.fermer{position:absolute;top:16px;right:10px}
+  .js .voile{display:block;position:fixed;inset:0;z-index:10;background:rgba(20,5,8,.55);opacity:0;visibility:hidden;transition:opacity .2s ease-out,visibility 0s .2s}
+  .js .voile.ouvert{opacity:1;visibility:visible;transition:opacity .2s ease-out}
+  html:not(.js) .cote{position:static;height:auto}
+}
+@media (max-width:640px){
+  .bilan{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fiches thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .fiches,.fiches tbody,.fiches tr,.fiches td{display:block;width:100%}
+  .fiches tr{border:1px solid var(--bord);border-radius:12px;padding:6px 12px;margin-bottom:10px}
+  .fiches td,.fiches td.n{display:flex;justify-content:space-between;align-items:center;gap:14px;text-align:right;white-space:normal;padding:7px 0}
+  .fiches tbody tr:last-child td{border-bottom:1px solid #ebe8e9}
+  .fiches td:last-child,.fiches tbody tr:last-child td:last-child{border-bottom:0}
+  .fiches td::before{content:attr(data-label);color:var(--gris);font-weight:600;text-align:left}
+  .fiches td:empty{display:none}
+  .fiches td:not([data-label])::before{content:none}
+  .fiches td:not([data-label]){justify-content:flex-start;text-align:left}
+  .fiches td:not([data-label]) form{width:100%}
+  .fiches td.vide{justify-content:center}
+  .fiches .avatar{display:grid}
+  .membres .membre{display:block;border:1px solid var(--bord);border-radius:12px;padding:6px 12px;margin-bottom:10px}
+  .membres .membre:last-child{border-bottom:1px solid var(--bord);margin-bottom:0}
+  .membres .membre tr{border:0;padding:0;margin:0}
+  .membres .membre tr td{height:auto;padding:7px 0}
+  .membres .rang-lots td{border-top:1px solid var(--bord)!important}
+  .fiches .mes-lots,.fiches .mes-lots ul{flex-direction:column;align-items:flex-start;width:100%}
+  .membres .acces{width:100%}
+  .membres .acces form{flex:1}
+  .membres .acces button{width:100%}
+  .quatre{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .quatre .carte{padding:14px}
+  .chiffre strong{font-size:22px}
+  .pastille,.jeton{width:32px;height:32px;border-radius:10px}
+  .quatre .forte{grid-column:1/-1}
+}
+@media (max-width:340px){.quatre,.bilan{grid-template-columns:minmax(0,1fr)}}

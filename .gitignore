@@ -1,0 +1,8 @@
+secret.key
+sortie/
+serveur/gala.db*
+__pycache__/
+.venv/
+.~lock*
+*.csv
+billets_a_imprimer.pdf

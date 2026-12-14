@@ -1,0 +1,69 @@
+/* Gala FS : styles communs à l'application des vendeurs et contrôleurs et au tableau de bord */
+:root{
+  --rouge:#7d0b18; --rouge-fonce:#560710; --rouge-clair:#f8ecee;
+  --fond:#f4f3f4; --surface:#fff; --bord:#dcd8da; --bord-fort:#8a8285;
+  --txt:#1c1719; --gris:#5f585b;
+  --vert:#13703a; --vert-clair:#e3f3e9; --alerte:#b3171f; --alerte-clair:#fdeaea; --bleu:#0b4f9c; --bleu-clair:#e6f0fb;
+  /* couleurs des souches imprimées */
+  --simple:#fff; --vip:#0b22b0; --couple:#12b4f2; --premium:#d4a645; --sombre:#14100a;
+  --rayon:12px; --rayon-petit:8px;
+  --ombre:0 1px 2px rgba(40,10,15,.06),0 8px 24px -18px rgba(40,10,15,.35);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--fond);color:var(--txt);caret-color:var(--rouge)}
+::selection{background:var(--rouge);color:#fff}
+h1,h2,h3{line-height:1.2;margin:0;text-wrap:balance}
+h2{font-size:17px}h3{font-size:19px}p{margin:0}
+a{color:var(--rouge);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+.cache{display:none!important}
+.muted{color:var(--gris);font-size:14px}
+.err{color:var(--alerte);font-weight:600;margin-top:10px}.err:empty{display:none}
+
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input,select{width:100%;font:inherit;color:var(--txt);min-height:48px;padding:10px 12px;border:1px solid var(--bord-fort);border-radius:var(--rayon-petit);background:var(--surface)}
+input::placeholder{color:var(--gris);text-transform:none;letter-spacing:normal}
+
+button,.btn{touch-action:manipulation;font:inherit;font-weight:700;cursor:pointer;min-height:48px;padding:10px 18px;border:1px solid var(--rouge);border-radius:var(--rayon-petit);background:var(--rouge);color:#fff;transition:background-color .15s ease-out}
+button:hover,.btn:hover{background:var(--rouge-fonce)}
+button:active,.btn:active{transform:translateY(1px)}
+button:disabled{opacity:.55;cursor:progress}
+.btn{display:block;width:100%;margin-top:14px;text-align:center;text-decoration:none}
+button.sec,.btn.sec{background:var(--surface);color:var(--txt);border-color:var(--bord-fort)}
+button.sec:hover,.btn.sec:hover{background:var(--rouge-clair)}
+.btn.whatsapp{background:#25d366;border-color:#25d366;color:#04301a}.btn.whatsapp:hover{background:#1fbd5a}
+
+header.barre-haut{background:var(--rouge);color:#fff;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top))}
+.barre-haut img{width:44px;height:44px}
+.barre-haut .qui{flex:1;min-width:150px;line-height:1.3}
+.barre-haut .qui b{display:block;font-size:16px}
+.barre-haut .qui small{font-size:13px;color:#f6d9dd}
+.barre-haut nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.barre-haut nav a,.barre-haut nav button{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border:0;border-radius:var(--rayon-petit);background:none;color:#fff;font:inherit;font-size:14px;font-weight:600;text-decoration:none}
+.barre-haut nav a:hover,.barre-haut nav button:hover{background:var(--rouge-fonce)}
+.barre-haut :focus-visible{outline-color:#fff}
+
+.carte{background:var(--surface);border:1px solid var(--bord);border-radius:var(--rayon);padding:16px;margin-bottom:14px;box-shadow:var(--ombre)}
+
+/* type de pass : mêmes couleurs que la souche du billet */
+.pass{display:inline-block;padding:3px 10px;border-radius:6px;font-size:13px;font-weight:800;border:1px solid transparent;white-space:nowrap}
+.pass.SIMPLE{background:var(--simple);color:var(--txt);border-color:var(--txt)}
+.pass.VIP{background:var(--vip);color:#fff}
+.pass.COUPLE{background:var(--couple);color:var(--sombre)}
+.pass.PREMIUM{background:var(--premium);color:var(--sombre)}
+
+.etat{display:inline-block;white-space:nowrap;font-size:13px;padding:3px 10px;border-radius:99px;font-weight:700}
+.etat.stock{background:#ebe9ea;color:#4a4447}.etat.actif{background:var(--bleu-clair);color:var(--bleu)}
+.etat.utilise{background:var(--vert-clair);color:var(--vert)}.etat.annule{background:var(--alerte-clair);color:var(--alerte)}
+
+/* écran de connexion */
+.accueil{min-height:100vh;min-height:100dvh;background:var(--rouge);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px;color:#fff;text-align:center}
+.accueil img{width:104px;height:104px}
+.accueil h1{font-size:26px;margin-top:16px}
+.accueil>p{color:#f6d9dd;margin-top:6px}
+.accueil .carte{width:100%;max-width:360px;margin:24px 0 0;padding:20px;color:var(--txt);text-align:left;border:0}
+.accueil label{margin-top:0}
+.accueil input{text-align:center;font-size:24px;letter-spacing:.3em;min-height:56px}
+.accueil input::placeholder{font-size:16px}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -1,0 +1,189 @@
+{% extends "base.html" %}{% block corps %}
+{% set vendus = stats.get('actif',0) + stats.get('utilise',0) %}
+{% set entrees = stats.get('utilise',0) %}
+{% set recette = par_type|sum(attribute='recette') %}
+{% macro fcfa(n) %}{{ "{:,}".format(n).replace(",", " ") }}{% endmacro %}
+{% macro pass(x) %}<span class="pass {{ x }}">{{ x if x == 'VIP' else x|capitalize }}</span>{% endmacro %}
+{% macro nom_pass(x) %}{{ x if x == 'VIP' else x|capitalize }}{% endmacro %}
+{% macro barres(type) %}{% set valeurs = courbes[type] %}{% set haut = [valeurs|max, 1]|max %}
+<span class="barres" role="img" aria-label="Ventes des 7 derniers jours : {% for n in valeurs %}{{ jours[loop.index0][8:10] }}/{{ jours[loop.index0][5:7] }} {{ n }}{{ ', ' if not loop.last }}{% endfor %}">
+ {% for n in valeurs %}<span class="jour" aria-hidden="true"><b>{{ n if n else '' }}</b><i style="height:{{ (100*n/haut)|round if n else 0 }}%"></i><em>{{ jours[loop.index0][8:10] }}</em></span>{% endfor %}
+</span>{% endmacro %}
+{% macro quand(h) %}{% if h %}{{ h[8:10] }}/{{ h[5:7] }} à {{ h[11:16] }}{% endif %}{% endmacro %}
+{% macro ico(nom) %}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">{% if nom=='accueil' %}<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>{% elif nom=='equipe' %}<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5a6 6 0 0 1 3 5.5"/>{% elif nom=='billets' %}<path d="M3 7a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4z"/><path d="M15 6v12" stroke-dasharray="2 2"/>{% elif nom=='journal' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>{% elif nom=='argent' %}<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>{% elif nom=='porte' %}<path d="M13 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5"/><path d="M4 12h10M10 8l4 4-4 4"/>{% elif nom=='alerte' %}<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>{% elif nom=='liste' %}<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>{% elif nom=='export' %}<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>{% elif nom=='sortie' %}<path d="M9 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"/><path d="M10 12h10M16 8l4 4-4 4"/>{% endif %}</svg>{% endmacro %}
+{% macro nb(n, mot) %}{{ n }} {{ mot }}{{ 's' if n > 1 else '' }}{% endmacro %}
+{% macro taille(liste) %}{% set t = namespace(n=0) %}{% for l in liste %}{% set t.n = t.n + l.fin - l.debut + 1 %}{% endfor %}{{ t.n }}{% endmacro %}
+{% macro acces(v) %}{% if v.nom == nom %}<span class="muted">Votre compte</span>{% elif not v.supprime %}<div class="acces"><form method="post" action="/admin/utilisateur/{{ v.id }}/basculer"><button class="sec">{{ 'Suspendre' if v.actif else 'Réactiver' }}</button></form>
+ <form method="post" action="/admin/utilisateur/{{ v.id }}/supprimer" data-nom="{{ v.nom }}" onsubmit="return confirm('Supprimer ' + this.dataset.nom + ' ? Cette action est définitive.')"><button class="sec danger">Supprimer</button></form></div>{% endif %}{% endmacro %}
+{% macro etat_membre(v) %}{% if v.supprime %}<span class="etat annule">Supprimé</span>{% elif not v.actif %}<span class="etat annule">Suspendu</span>{% endif %}{% endmacro %}
+{% macro choix_lots(actuels) %}<fieldset class="lots"><legend>Types de billets confiés</legend>
+ {% for type in ['SIMPLE','VIP','COUPLE','PREMIUM'] %}{% set l = actuels|selectattr('type','equalto',type)|first %}{% set p = plages.get(type) %}
+ <div class="lot-type" role="group" aria-label="{{ nom_pass(type) }}">
+  <label class="coche-type"><input type="checkbox" name="types" value="{{ type }}" {% if l %}checked{% endif %}>{{ pass(type) }}{% if p %}<span class="muted">N° {{ '%03d'|format(p[0]) }} à {{ '%03d'|format(p[1]) }}</span>{% endif %}</label>
+  <div class="duo">
+   <div><label for="du-{{ type }}">Du N°</label><input id="du-{{ type }}" name="debut_{{ type }}" type="number" inputmode="numeric" {% if p %}min="{{ p[0] }}" max="{{ p[1] }}"{% endif %} value="{{ l.debut if l else '' }}"></div>
+   <div><label for="au-{{ type }}">au N°</label><input id="au-{{ type }}" name="fin_{{ type }}" type="number" inputmode="numeric" {% if p %}min="{{ p[0] }}" max="{{ p[1] }}"{% endif %} value="{{ l.fin if l else '' }}"></div>
+  </div>
+ </div>{% endfor %}
+</fieldset>{% endmacro %}
+{% set libelles = {'stock':'En stock','actif':'Vendu','utilise':'Entré','annule':'Annulé'} %}
+{% set actions = {'activation':'Vente','scan_ok':'Entrée','scan_refuse':'Refus à l\'entrée','annuler':'Annulation','remettre_en_stock':'Remise en stock','reactiver':'Réactivation','corriger':'Correction','conflit_hors_ligne':'Double entrée hors ligne'} %}
+{% set roles = {'vendeur':'Vendeur','controleur':'Contrôleur','admin':'Admin'} %}
+{% set vue = 'pass' if choisi else ('billets' if recherche else request.args.get('vue', 'accueil')) %}
+{% if vue not in ('accueil','equipe','billets','journal','pass') %}{% set vue = 'accueil' %}{% endif %}
+{% set titres = {'accueil':'Vue d\'ensemble','equipe':'Équipe','billets':'Billets','journal':'Journal'} %}
+
+<script>document.documentElement.classList.add('js')</script>
+<div class="coquille">
+<header class="barre-mobile">
+ <button type="button" class="burger" id="ouvrir" aria-controls="menu" aria-expanded="false" aria-label="Ouvrir le menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+ <img src="/static/logo.png" alt="" width="36" height="36"><b>Gala FS UEB</b>
+</header>
+<div class="voile" id="voile"></div>
+<aside class="cote" id="menu">
+ <button type="button" class="fermer" id="fermer" aria-label="Fermer le menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+ <div class="marque"><img src="/static/logo.png" alt="" width="40" height="40"><div><b>Gala FS UEB</b><small>18 décembre</small></div></div>
+ <nav aria-label="Rubriques">
+  {% for cle, titre in titres.items() %}<a href="/admin?vue={{ cle }}" {% if vue == cle or (vue == 'pass' and cle == 'accueil') %}aria-current="page"{% endif %}>{{ ico(cle) }}{{ titre }}</a>{% endfor %}
+ </nav>
+ <nav class="outils" aria-label="Documents et session">
+  <a href="/admin/liste-secours" target="_blank">{{ ico('liste') }}Liste de secours</a>
+  <a href="/admin/export/billets.csv">{{ ico('export') }}Exporter les billets</a>
+  <a href="/admin/export/journal.csv">{{ ico('export') }}Exporter le journal</a>
+  <form method="post" action="/admin/deconnexion"><button>{{ ico('sortie') }}Se déconnecter</button></form>
+ </nav>
+</aside>
+
+<main class="contenu">
+<div class="entete"><div><h1>{{ 'Pass ' ~ nom_pass(choisi) if vue == 'pass' else titres[vue] }}</h1><p>Connecté : {{ nom }}</p></div>
+ {% if vue == 'accueil' %}<a class="bouton" href="/admin/liste-secours" target="_blank">{{ ico('liste') }}Imprimer la liste de secours</a>{% endif %}
+ {% if vue == 'pass' %}<a class="bouton" href="/admin">Retour à la vue d'ensemble</a>{% endif %}</div>
+
+{% if vue == 'accueil' %}
+<div class="grille quatre bilan">
+ <section class="carte chiffre forte"><div class="haut">Recette<span class="pastille">{{ ico('argent') }}</span></div><strong>{{ fcfa(recette) }} <small>FCFA</small></strong><p>Espèces et Mobile Money</p></section>
+ <section class="carte chiffre"><div class="haut">Billets vendus<span class="pastille">{{ ico('billets') }}</span></div><strong>{{ vendus }} <small>sur {{ total }}</small></strong><p>{{ stats.get('stock',0) }} en stock, {{ stats.get('annule',0) }} annulés</p></section>
+ <section class="carte chiffre"><div class="haut">Entrées<span class="pastille">{{ ico('porte') }}</span></div><strong>{{ entrees }} <small>sur {{ vendus }}</small></strong><p>{{ vendus - entrees }} acheteurs attendus</p></section>
+</div>
+<div class="grille quatre">
+ {% for t in par_type %}<a class="carte chiffre type {{ t.type_pass }}" href="/admin?pass={{ t.type_pass }}">
+  <span class="haut">Pass {{ nom_pass(t.type_pass) }}<span class="jeton">{{ ico('billets') }}</span></span>
+  <strong>{{ t.vendus or 0 }} <small>sur {{ t.total }}</small></strong>
+  <p>{{ fcfa(t.prix) }} FCFA le billet, {{ fcfa(t.recette) }} encaissés</p></a>
+ {% else %}<section class="carte"><p class="vide">Aucun billet importé pour le moment.</p></section>{% endfor %}
+</div>
+<div class="grille deux">
+ <section class="carte"><div class="titre-carte"><h2>Ventes par vendeur</h2><a href="/admin?vue=equipe">Voir l'équipe</a></div>
+  <ul class="liste">{% for v in vendeurs if v.role == 'vendeur' %}<li><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><b>{{ v.nom }}</b><span>{% if not v.supprime %}{{ nb(lots[v.id]|length, 'lot') }}, {% endif %}{{ nb(v.vendus, 'billet') }} vendu{{ 's' if v.vendus > 1 else '' }}</span></div></div>
+   <div class="fin"><b>{{ fcfa(v.especes) }} FCFA</b><span>en espèces à reverser</span></div></li>{% else %}<li class="vide">Aucun vendeur. Ajoutez-en un dans Équipe.</li>{% endfor %}</ul></section>
+ <section class="carte"><div class="titre-carte"><h2>Activité récente</h2><a href="/admin?vue=journal">Voir le journal</a></div>
+  <ul class="liste">{% for j in journal[:6] %}<li><div><b>{{ actions.get(j.action, j.action) }}{% if j.numero %}, billet {{ '%03d'|format(j.numero) }}{% endif %}</b><span>{{ j.unom or '' }}</span></div><span class="fin">{{ quand(j.horodatage) }}</span></li>{% else %}<li class="vide">Aucune opération pour le moment.</li>{% endfor %}</ul></section>
+</div>
+
+{% elif vue == 'pass' %}
+<nav class="choix" aria-label="Type de pass">{% for t in par_type %}<a class="pass {{ t.type_pass }}" href="/admin?pass={{ t.type_pass }}" {% if t.type_pass == choisi %}aria-current="page"{% endif %}>{{ nom_pass(t.type_pass) }}</a>{% endfor %}</nav>
+{% for t in par_type if t.type_pass == choisi %}
+<div class="grille deux">
+ <section class="carte type {{ choisi }}"><h2>Ventes des 7 derniers jours</h2>{{ barres(choisi) }}</section>
+ <section class="carte"><h2>Total</h2><ul class="liste">
+  <li>Vendus<b>{{ t.vendus or 0 }} sur {{ t.total }}</b></li><li>Entrés<b>{{ t.entres or 0 }}</b></li><li>Recette<b>{{ fcfa(t.recette) }} FCFA</b></li></ul></section>
+</div>
+<section class="carte"><h2>Par vendeur</h2><div class="defile"><table class="fiches">
+ <thead><tr><th>Vendeur</th><th class="n">Vendus</th><th class="n">Encore en stock</th><th class="n">Entrés</th><th class="n">Espèces</th><th class="n">Mobile Money</th></tr></thead>
+ <tbody>{% for v in detail %}<tr class="{{ '' if v.actif else 'suspendu' }}"><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span>{{ v.nom }}</div></td>
+  <td class="n" data-label="Vendus"><b>{{ v.vendus }}</b></td><td class="n" data-label="Encore en stock">{{ v.restants }}</td><td class="n" data-label="Entrés">{{ v.entres }}</td><td class="n" data-label="Espèces">{{ fcfa(v.especes) }}</td><td class="n" data-label="Mobile Money">{{ fcfa(v.momo) }}</td></tr>
+ {% else %}<tr><td colspan="6" class="vide">Aucun vendeur. Ajoutez-en un dans Équipe.</td></tr>{% endfor %}</tbody></table></div></section>
+{% else %}<section class="carte"><p class="vide">Aucun billet de ce type importé pour le moment.</p></section>{% endfor %}
+
+{% elif vue == 'equipe' %}
+<div class="grille equipe">
+ <section class="carte membres"><h2>Membres et argent encaissé</h2><div class="defile"><table class="fiches">
+  <thead><tr><th>Nom</th><th class="n">Vendus</th><th class="n">Espèces</th><th class="n">Mobile Money</th><th class="n">Accès</th></tr></thead>
+  {% for v in vendeurs %}{% set vend = v.role == 'vendeur' %}{% set total = taille(lots[v.id])|int %}<tbody class="membre">
+   <tr><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><span class="son-nom">{{ v.nom }} {{ etat_membre(v) }}</span><small>{% if not vend %}{{ roles[v.role] }}{% elif v.supprime %}Compte fermé{% else %}{{ nb(lots[v.id]|length, 'lot') }}, {{ nb(total, 'billet') }}{% endif %}</small></div></div></td>
+    <td class="n" data-label="Vendus">{% if vend %}{{ v.vendus }}{% if total %} sur {{ total }}{% endif %}{% endif %}</td><td class="n" data-label="Espèces">{{ fcfa(v.especes) if vend else '' }}</td><td class="n" data-label="Mobile Money">{{ fcfa(v.momo) if vend else '' }}</td>
+    <td class="n">{{ acces(v) }}</td></tr>
+   {% if vend and not v.supprime %}<tr class="rang-lots"><td colspan="5"><div class="mes-lots"><ul>{% for l in lots[v.id] %}<li>{{ pass(l.type) }}<span>{{ '%03d'|format(l.debut) }} à {{ '%03d'|format(l.fin) }}</span></li>{% else %}<li class="muted">Aucun lot attribué</li>{% endfor %}</ul><a href="/admin?vue=equipe&amp;membre={{ v.id }}#lots">Modifier les lots<span class="lu"> de {{ v.nom }}</span></a></div></td></tr>{% endif %}
+  </tbody>{% endfor %}</table></div>
+  <p class="muted" style="margin-top:12px">Chaque vendeur doit reverser ses espèces. Le Mobile Money arrive sur le compte de l'AE : vérifiez les références dans l'export.</p></section>
+ {% if membre %}
+ <section class="carte" id="lots"><h2>Lots de {{ membre.nom }}</h2>
+  <form method="post" action="/admin/utilisateur/{{ membre.id }}/lots" class="formulaire">
+   {{ choix_lots(lots[membre.id]) }}
+   <button class="btn">Enregistrer les lots</button>
+   <a class="btn sec" href="/admin?vue=equipe">Annuler</a>
+  </form></section>
+ {% else %}
+ <section class="carte"><h2>Ajouter un membre</h2>
+  <form method="post" action="/admin/utilisateur" class="formulaire">
+   <label for="m-nom">Nom</label><input id="m-nom" name="nom" required autocomplete="off">
+   <label for="m-role">Rôle</label><select id="m-role" name="role"><option value="vendeur">Vendeur</option><option value="controleur">Contrôleur</option><option value="admin">Admin</option></select>
+   {{ choix_lots([]) }}
+   <label for="m-pin">PIN (4 chiffres ou plus)</label><input id="m-pin" name="pin" required minlength="4" inputmode="numeric" autocomplete="off">
+   <button class="btn">Ajouter</button>
+  </form></section>
+ {% endif %}
+</div>
+
+{% elif vue == 'billets' %}
+<section class="carte recherche"><h2>Rechercher un billet</h2>
+ <form class="ligne" action="/admin"><input type="hidden" name="vue" value="billets"><input name="q" value="{{ recherche }}" aria-label="Nom, téléphone ou numéro" placeholder="Nom, téléphone ou numéro"><button>Chercher</button></form></section>
+{% if recherche %}<section class="carte"><h2>Résultats pour « {{ recherche }} »</h2><div class="defile"><table class="fiches">
+ <thead><tr><th>N°</th><th>Pass</th><th>Statut</th><th>Nom</th><th>Téléphone</th><th>Vente</th><th>Entrée</th><th>Actions</th></tr></thead>
+ <tbody>{% for b in trouves %}<tr><td data-label="Billet N°">{{ '%03d'|format(b.numero) }}</td><td data-label="Pass">{{ pass(b.type_pass) }}</td><td data-label="Statut"><span class="etat {{ b.statut }}">{{ libelles[b.statut] }}</span></td>
+ <td data-label="Nom">{{ b.nom or '' }}</td><td data-label="Téléphone">{{ b.telephone or '' }}</td><td data-label="Vente">{{ quand(b.date_vente) }}</td><td data-label="Entrée">{{ quand(b.date_entree) }}{% if b.porte %} {{ b.porte }}{% endif %}</td>
+ <td><form method="post" class="ligne" onsubmit="return confirm('Confirmer ?')">
+  <input name="motif" aria-label="Motif" placeholder="Motif">
+  {% if b.statut in ('stock','actif') %}<button formaction="/admin/billet/{{ b.numero }}/annuler">Annuler</button>{% endif %}
+  {% if b.statut in ('actif','annule') %}<button class="sec" formaction="/admin/billet/{{ b.numero }}/remettre_en_stock">Remettre en stock</button>{% endif %}
+  {% if b.statut == 'annule' and b.nom %}<button class="sec" formaction="/admin/billet/{{ b.numero }}/reactiver">Réactiver</button>{% endif %}
+ </form></td></tr>{% else %}<tr><td colspan="8" class="vide">Aucun billet trouvé.</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+
+{% else %}
+<section class="carte"><h2>Toutes les opérations</h2><div class="defile"><table class="fiches">
+ <thead><tr><th>Heure</th><th>Action</th><th>N°</th><th>Par</th><th>Détail</th></tr></thead>
+ <tbody>{% for j in journal %}<tr><td data-label="Heure">{{ quand(j.horodatage) }}</td><td data-label="Action">{{ actions.get(j.action, j.action) }}</td><td data-label="Billet N°">{{ '%03d'|format(j.numero) if j.numero else '' }}</td><td data-label="Par">{{ j.unom or '' }}</td><td data-label="Détail">{{ libelles.get(j.motif, j.motif or '') }}</td></tr>{% else %}<tr><td colspan="5" class="vide">Aucune opération pour le moment.</td></tr>{% endfor %}</tbody></table></div>
+ {% if pages > 1 %}<nav class="pages" aria-label="Pages du journal">
+  {% if page > 1 %}<a class="bouton" href="/admin?vue=journal&amp;page={{ page - 1 }}">Précédent</a>{% else %}<span class="bouton inactif" aria-disabled="true">Précédent</span>{% endif %}
+  <span>Page {{ page }} sur {{ pages }}</span>
+  {% if page < pages %}<a class="bouton" href="/admin?vue=journal&amp;page={{ page + 1 }}">Suivant</a>{% else %}<span class="bouton inactif" aria-disabled="true">Suivant</span>{% endif %}
+ </nav>{% endif %}</section>
+{% endif %}
+</main>
+</div>
+{% for genre, message in get_flashed_messages(with_categories=true) %}{% set erreur = genre == 'erreur' %}
+<dialog class="avis" open aria-labelledby="avis-titre" aria-describedby="avis-texte">
+ <div class="signe" aria-hidden="true">{{ '⚠️' if erreur else '✅' }}</div>
+ <h2 id="avis-titre">{{ 'Action refusée' if erreur else "C'est fait" }}</h2>
+ <p id="avis-texte">{{ message }}</p>
+ <form method="dialog"><button class="btn">OK</button></form>
+</dialog>{% endfor %}
+<script>
+for (const d of document.querySelectorAll('.avis')) { d.close(); d.showModal(); d.querySelector('button').focus(); }
+</script>
+<script>
+const menu = document.getElementById('menu'), ouvrir = document.getElementById('ouvrir');
+const basculer = o => {
+  menu.classList.toggle('ouvert', o); document.getElementById('voile').classList.toggle('ouvert', o);
+  ouvrir.setAttribute('aria-expanded', o); document.body.style.overflow = o ? 'hidden' : '';
+  document.querySelector('.contenu').inert = o; document.querySelector('.barre-mobile').inert = o;
+  (o ? document.getElementById('fermer') : ouvrir).focus();
+};
+ouvrir.onclick = () => basculer(true);
+document.getElementById('fermer').onclick = document.getElementById('voile').onclick = () => basculer(false);
+addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('ouvert')) basculer(false); });
+matchMedia('(min-width:821px)').addEventListener('change', () => { if (menu.classList.contains('ouvert')) basculer(false); });
+</script>
+{% if vue == 'equipe' %}<script>
+const role = document.getElementById('m-role'), choix = document.querySelector('.lots');
+const majLots = () => {
+  if (role) { const v = role.value === 'vendeur'; choix.classList.toggle('cache', !v); choix.disabled = !v; }
+  choix.querySelectorAll('.lot-type').forEach(d => {
+    const coche = d.querySelector('[type=checkbox]').checked, duo = d.querySelector('.duo');
+    duo.classList.toggle('cache', !coche); duo.querySelectorAll('input').forEach(i => i.required = coche);
+  });
+};
+choix.onchange = majLots; if (role) role.onchange = majLots; majLots();
+</script>{% endif %}
+{% if vue in ('accueil','journal','pass') %}<script>setInterval(() => { if (!document.querySelector('.cote.ouvert')) location.reload(); }, 30000)</script>{% endif %}
+{% endblock %}

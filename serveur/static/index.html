@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#7d0b18"><link rel="manifest" href="/static/manifest.json">
+<link rel="icon" href="/static/logo.png"><link rel="apple-touch-icon" href="/static/logo.png">
+<title>Gala FS, billetterie</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+#appli main{padding:14px 14px 32px;max-width:520px;margin:0 auto}
+.consigne{margin-bottom:12px}
+#lecteur{width:100%;border-radius:var(--rayon-petit);overflow:hidden;background:var(--sombre);min-height:240px}
+#lecteur video{object-fit:cover}
+.manuel{display:flex;gap:8px}.manuel input{flex:1;min-width:0;text-transform:uppercase}
+.rangee{display:flex;gap:8px;align-items:center}.rangee>*{flex:1;min-width:0}
+.titre-billet{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.titre-billet h3{margin-right:auto}
+.infos{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}.infos dt{color:var(--gris)}.infos dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.reussite{color:var(--vert);margin-bottom:12px}
+.reseau{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--rouge-fonce)}
+.reseau.hors{background:#ffd27a;color:var(--sombre)}
+.barre-haut .qui{min-width:0}
+.reseau:not(.hors){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#appli header{flex-wrap:nowrap}
+#appli header nav button{white-space:nowrap}
+#verdict{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:9;cursor:pointer}
+#verdict.ok{display:flex;background:var(--surface)}
+#verdict.ko{display:flex;background:var(--alerte);color:#fff}
+#verdict .coche{font-size:132px;line-height:1;margin-bottom:18px}
+#verdict.ok .coche{animation:coche .25s cubic-bezier(.16,1,.3,1)}
+@keyframes coche{from{transform:scale(.7)}}
+#verdict.ok .gros{color:var(--vert)}#verdict.ko .coche{display:none}
+#verdict .gros{font-size:34px;font-weight:800;line-height:1.15;max-width:14em}
+#verdict .nom{font-size:30px;font-weight:700;margin-top:18px;overflow-wrap:anywhere}
+#verdict .detail{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:10px;font-size:20px;font-weight:600}
+#verdict .pass{font-size:18px;padding:5px 14px}
+#verdict.ko .pass{border-color:#fff}
+#v-suivant{margin-top:32px;max-width:320px}
+#verdict.ko #v-suivant{background:#fff;color:var(--alerte);border-color:#fff}
+</style></head><body>
+
+<main id="ecran-connexion" class="accueil">
+ <img src="/static/logo.png" alt="Logo de l'association des étudiants de la Faculté des sciences" width="104" height="104">
+ <h1>Gala de la Faculté des sciences</h1>
+ <p>18 décembre, amphi 500</p>
+ <div class="carte">
+  <label for="pin">Votre code PIN</label>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off">
+  <button class="btn" id="b-connexion">Se connecter</button><p class="err" id="err-connexion" role="alert"></p>
+ </div>
+</main>
+
+<div id="appli" class="cache">
+ <header class="barre-haut">
+  <img src="/static/logo.png" alt="" width="44" height="44">
+  <div class="qui"><b id="qui"></b><small id="role"></small></div>
+  <span class="reseau" id="reseau" role="status">En ligne</span>
+  <nav><button id="b-deco">Se déconnecter</button></nav>
+ </header>
+ <main>
+  <div class="carte" id="zone-scan">
+   <h2 class="consigne" id="consigne"></h2>
+   <div id="lecteur"></div>
+   <label for="code-manuel">Code de secours, sous le QR</label>
+   <div class="manuel"><input id="code-manuel" placeholder="Exemple : 3SDH-NGJI" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="b-manuel">Valider</button></div>
+   <div id="opt-controle" class="cache">
+    <label for="porte">Votre porte</label>
+    <div class="rangee"><select id="porte"><option>Porte 1</option><option>Porte 2</option><option>Porte 3</option></select>
+    <button class="sec" id="b-liste">Actualiser la liste</button></div>
+    <p class="muted" id="info-liste" style="margin-top:8px"></p>
+   </div>
+  </div>
+
+  <div class="carte cache" id="vente-form">
+   <div class="titre-billet"><h3 id="vf-titre"></h3><span class="pass" id="vf-pass"></span></div>
+   <label for="f-nom">Nom et prénom de l'acheteur</label><input id="f-nom" autocomplete="off">
+   <label for="f-tel">Téléphone (WhatsApp)</label><input id="f-tel" type="tel" autocomplete="off" placeholder="6XX XX XX XX">
+   <label for="f-filiere">Filière et niveau (facultatif)</label><input id="f-filiere" placeholder="Informatique L3">
+   <div class="rangee"><div><label for="f-mode">Paiement</label><select id="f-mode"><option value="especes">Espèces</option><option value="mobile_money">Mobile Money</option></select></div>
+   <div><label for="f-montant">Montant (FCFA)</label><input id="f-montant" inputmode="numeric" autocomplete="off"></div></div>
+   <div id="f-ref-bloc" class="cache"><label for="f-ref">Référence de la transaction</label><input id="f-ref" autocomplete="off" spellcheck="false"></div>
+   <div id="f-pin-bloc" class="cache"><label for="f-pin-admin">Réduction : PIN d'un admin</label><input id="f-pin-admin" type="password" inputmode="numeric"></div>
+   <p class="err" id="err-vente" role="alert"></p>
+   <button class="btn" id="b-activer">Activer le billet</button><button class="btn sec" id="b-annuler-vente">Annuler</button>
+  </div>
+
+  <div class="carte cache" id="resultat" aria-live="polite"></div>
+
+  <div class="carte cache" id="file-attente"><b>Entrées hors ligne à envoyer : <span id="nb-attente">0</span></b>
+   <button class="btn sec" id="b-sync">Envoyer maintenant</button></div>
+ </main>
+</div>
+
+<div id="verdict" role="alertdialog" aria-labelledby="v-titre"><div class="coche" aria-hidden="true">✅</div><div class="gros" id="v-titre"></div><div class="nom" id="v-nom"></div><div class="detail"><span class="pass" id="v-type"></span><span id="v-pass"></span></div><button class="btn" id="v-suivant">Scanner le suivant</button></div>
+
+<script src="/static/html5-qrcode.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let moi = null, mode = null, scanner = null, enPause = false, dernier = {code: '', t: 0}, billetCourant = null, codeCourant = '';
+const PRIX = {SIMPLE: 2000, VIP: 5000, COUPLE: 7000, PREMIUM: 10000};
+const n3 = n => String(n).padStart(3, '0');
+const fcfa = n => Number(n).toLocaleString('fr-FR').replace(/ | /g, ' ') + ' FCFA';
+
+async function api(chemin, corps) {
+  const r = await fetch('/api/' + chemin, corps === undefined ? {} :
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corps)});
+  if (r.status === 401) { deconnecte(); throw new Error('session'); }
+  return r.json();
+}
+function etatReseau(enLigne) { $('reseau').textContent = enLigne ? 'En ligne' : 'Hors ligne'; $('reseau').classList.toggle('hors', !enLigne); }
+const badge = t => `<span class="pass ${t}">Pass ${t === 'VIP' ? t : t[0] + t.slice(1).toLowerCase()}</span>`;
+
+// ---------- son et vibration
+let ctx;
+function bip(ok) {
+  try { ctx = ctx || new AudioContext(); const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square'; g.gain.value = .15;
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + (ok ? .18 : .5)); } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate(ok ? 120 : [250, 100, 250]);
+}
+
+// ---------- connexion
+async function connexion() {
+  $('err-connexion').textContent = '';
+  try { const r = await api('connexion', {pin: $('pin').value}); if (!r.ok) return $('err-connexion').textContent = r.erreur; demarrer(r); }
+  catch (e) { $('err-connexion').textContent = 'Serveur injoignable'; }
+}
+function deconnecte() { moi = null; arreterScanner(); $('appli').classList.add('cache'); $('ecran-connexion').classList.remove('cache'); $('resultat').classList.add('cache'); $('vente-form').classList.add('cache'); $('zone-scan').classList.remove('cache'); $('verdict').className = ''; enPause = false; }
+// un compte = un rôle : le vendeur vend, le contrôleur contrôle, l'admin va au tableau de bord
+function demarrer(u) {
+  if (u.role === 'admin') return location.replace('/admin');
+  moi = u; mode = u.role === 'controleur' ? 'controle' : 'vente';
+  $('pin').value = ''; $('ecran-connexion').classList.add('cache'); $('appli').classList.remove('cache');
+  $('qui').textContent = u.nom;
+  $('role').textContent = mode === 'controle' ? 'Contrôle à l\'entrée' : 'Vente' + (u.lots || []).map(l => `, ${l.type === 'VIP' ? 'VIP' : l.type[0] + l.type.slice(1).toLowerCase()} ${n3(l.debut)} à ${n3(l.fin)}`).join('');
+  $('consigne').textContent = mode === 'controle' ? 'Scannez le billet à l\'entrée' : 'Scannez le billet à vendre';
+  $('opt-controle').classList.toggle('cache', mode !== 'controle');
+  if (mode === 'controle') { const p = localStorage.getItem('porte'); if (p) $('porte').value = p; majListe(); majFile(); }
+  else $('file-attente').classList.add('cache');
+  lancerScanner();
+}
+function lancerScanner() {
+  if (scanner) { enPause = false; return; }
+  scanner = new Html5Qrcode('lecteur', {formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE], verbose: false});
+  scanner.start({facingMode: 'environment'}, {fps: 12, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * .75); return {width: s, height: s}; }},
+    texte => { if (!enPause) traiter(texte); }, () => {})
+    .catch(() => { $('lecteur').innerHTML = '<p style="color:#fff;padding:16px">Caméra indisponible. Autorisez la caméra (le site doit être en https) ou tapez le code de secours.</p>'; });
+}
+function arreterScanner() { if (scanner) { scanner.stop().catch(() => {}); scanner = null; } }
+
+function traiter(texte) {
+  const code = texte.trim().toUpperCase(), now = Date.now();
+  if (code === dernier.code && now - dernier.t < 3000) return;
+  dernier = {code, t: now};
+  mode === 'vente' ? consulterVente(code) : controler(code);
+}
+
+// ---------- VENTE
+async function consulterVente(code) {
+  enPause = true; $('resultat').classList.add('cache'); $('err-vente').textContent = '';
+  try {
+    const r = await api('consulter', {code});
+    if (!r.ok) { bip(false); afficherResultat('<p class="err">Faux billet ou code inconnu.</p>'); return; }
+    const b = r.billet;
+    if (b.statut !== 'stock') { bip(false); afficherResultat(ficheBillet(b)); return; }
+    bip(true); billetCourant = b; codeCourant = code;
+    $('vf-titre').textContent = `Billet N° ${n3(b.numero)}`; $('vf-pass').outerHTML = badge(b.type_pass).replace('<span', '<span id="vf-pass"');
+    ['f-nom', 'f-tel', 'f-filiere', 'f-ref', 'f-pin-admin'].forEach(i => $(i).value = '');
+    $('f-montant').value = b.prix; $('f-mode').value = 'especes'; majChampsVente();
+    $('vente-form').classList.remove('cache'); $('zone-scan').classList.add('cache'); $('f-nom').focus();
+  } catch (e) { enPause = false; if (e.message !== 'session') afficherResultat('<p class="err">Pas de réseau : la vente exige une connexion.</p>'); }
+}
+function majChampsVente() {
+  $('f-ref-bloc').classList.toggle('cache', $('f-mode').value !== 'mobile_money');
+  $('f-pin-bloc').classList.toggle('cache', !billetCourant || Number($('f-montant').value) === billetCourant.prix);
+}
+function fermerVente() { $('vente-form').classList.add('cache'); $('zone-scan').classList.remove('cache'); billetCourant = null; enPause = false; }
+async function activer() {
+  $('err-vente').textContent = ''; $('b-activer').disabled = true;
+  try {
+    const r = await api('activer', {code: codeCourant, nom: $('f-nom').value, telephone: $('f-tel').value, filiere: $('f-filiere').value,
+      mode_paiement: $('f-mode').value, ref_paiement: $('f-ref').value, montant: Number($('f-montant').value), pin_admin: $('f-pin-admin').value});
+    if (!r.ok) { $('err-vente').textContent = r.erreur; return; }
+    const b = r.billet; fermerVente(); bip(true);
+    let tel = b.telephone.replace(/\D/g, ''); if (tel.length === 9) tel = '237' + tel;
+    const msg = `Gala FS UEB, 18 décembre.\nBillet N° ${n3(b.numero)} (pass ${b.type_pass}) activé au nom de ${b.nom}.\nMontant : ${fcfa(b.montant)}.\nGardez ce message et votre billet. Ne partagez pas de photo du QR code.`;
+    afficherResultat(`<h3 class="reussite">✅ Billet activé</h3>${ficheBillet(b)}
+      <a class="btn whatsapp" target="_blank" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}">Envoyer la confirmation WhatsApp</a>
+      <a class="btn sec" href="sms:+${tel}?body=${encodeURIComponent(msg)}">Envoyer par SMS</a>
+      <p class="muted">Remplissez la souche N° ${n3(b.numero)} et gardez-la.</p>`);
+  } catch (e) { if (e.message !== 'session') $('err-vente').textContent = 'Pas de réseau, réessayez.'; }
+  finally { $('b-activer').disabled = false; }
+}
+const STATUTS = {stock: 'En stock', actif: 'Vendu', utilise: 'Entré', annule: 'Annulé'};
+function ficheBillet(b) {
+  return `<div class="titre-billet"><h3>Billet N° ${n3(b.numero)}</h3>${badge(b.type_pass)}
+    <span class="etat ${b.statut}">${STATUTS[b.statut]}</span></div><dl class="infos">
+    ${b.nom ? `<dt>Nom</dt><dd>${esc(b.nom)}</dd><dt>Téléphone</dt><dd>${esc(b.telephone || '')}</dd>` : ''}
+    ${b.montant ? `<dt>Payé</dt><dd>${fcfa(b.montant)}</dd>` : `<dt>Prix</dt><dd>${fcfa(b.prix)}</dd>`}
+    ${b.date_vente ? `<dt>Vendu le</dt><dd>${b.date_vente.slice(8, 10)}/${b.date_vente.slice(5, 7)} à ${b.date_vente.slice(11, 16)}</dd>` : ''}
+    ${b.date_entree ? `<dt>Entré</dt><dd>${b.date_entree.slice(11, 16)}, ${esc(b.porte || '')}</dd>` : ''}</dl>`;
+}
+function afficherResultat(html) { $('resultat').innerHTML = html + '<button class="btn sec" onclick="suivant()">Scanner un autre billet</button>'; $('resultat').classList.remove('cache'); }
+function suivant() { $('resultat').classList.add('cache'); enPause = false; dernier = {code: '', t: 0}; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+// ---------- CONTRÔLE
+async function sha256(t) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+function lire(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
+function ecrire(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+async function majListe() {
+  try { const r = await api('liste-hors-ligne'); ecrire('liste', r); etatReseau(true); } catch (e) { if (e.message !== 'session') etatReseau(false); }
+  const l = lire('liste', null);
+  $('info-liste').textContent = l ? `Liste de secours : ${l.billets.length} billets, mise à jour ${l.genere.slice(11, 16)}` : 'Aucune liste de secours téléchargée.';
+}
+async function controler(code) {
+  enPause = true; const porte = $('porte').value; localStorage.setItem('porte', porte);
+  try {
+    const r = await api('entree', {code, porte}); etatReseau(true);
+    if (r.ok) verdict(true, 'Entrée valide', r.billet.nom, r.billet);
+    else verdict(false, r.message, r.billet && r.billet.nom || '', r.billet);
+  } catch (e) { if (e.message === 'session') return; etatReseau(false); await controlerHorsLigne(code, porte); }
+}
+async function controlerHorsLigne(code, porte) {
+  const l = lire('liste', null); if (!l) return verdict(false, 'Pas de réseau ni de liste', 'Utilisez la liste papier');
+  let b;
+  if (code.includes(':')) { const brut = code.split(':').pop().trim(); const h = await sha256(brut.slice(0, 16)); b = l.billets.find(x => x.h === h); }
+  else { let c = code.replace(/[-\s]/g, '').replace(/0/g, 'O').replace(/1/g, 'I').replace(/8/g, 'B'); const h = await sha256(c.slice(0, 4) + '-' + c.slice(4)); b = l.billets.find(x => x.hs === h); }
+  if (!b) return verdict(false, 'Billet inconnu ou non activé', 'Vérification hors ligne');
+  const file = lire('file', []), entres = lire('entres', {});
+  if (b.statut === 'utilise' || entres[b.numero]) return verdict(false, 'Déjà scanné' + (entres[b.numero] ? ' à ' + entres[b.numero] : ''), b.nom, b);
+  const quand = new Date(); const hm = quand.toTimeString().slice(0, 5);
+  entres[b.numero] = hm; ecrire('entres', entres);
+  file.push({numero: b.numero, porte, quand: quand.toISOString().slice(0, 19).replace('T', ' ')}); ecrire('file', file); majFile();
+  verdict(true, 'Entrée valide', b.nom, b, 'hors ligne');
+}
+function majFile() { const n = lire('file', []).length; $('nb-attente').textContent = n; $('file-attente').classList.toggle('cache', n === 0); }
+async function synchroniser() {
+  const file = lire('file', []); if (!file.length) return;
+  try { const r = await api('synchroniser', {entrees: file}); ecrire('file', []); majFile(); etatReseau(true);
+    const conflits = r.resultats.filter(x => !x.ok); if (conflits.length) alert('Attention : ' + conflits.length + ' billet(s) déjà entrés ailleurs pendant la coupure : N° ' + conflits.map(x => n3(x.numero)).join(', '));
+    majListe(); } catch (e) { etatReseau(false); }
+}
+function verdict(ok, titre, nom, billet, mention) {
+  bip(ok); $('v-titre').textContent = titre; $('v-nom').textContent = nom || '';
+  $('v-type').outerHTML = billet ? badge(billet.type_pass).replace('<span', '<span id="v-type"') : '<span class="pass cache" id="v-type"></span>';
+  $('v-pass').textContent = billet ? `N° ${n3(billet.numero)}` + (mention ? `, ${mention}` : '') : '';
+  $('verdict').className = ok ? 'ok' : 'ko'; $('v-suivant').focus();
+}
+$('verdict').onclick = () => { $('verdict').className = ''; enPause = false; dernier = {code: '', t: 0}; };
+
+// ---------- branchements
+$('b-connexion').onclick = connexion; $('pin').onkeydown = e => { if (e.key === 'Enter') connexion(); };
+$('verdict').onkeydown = e => { if (e.key === 'Escape') $('verdict').click(); };
+$('b-manuel').onclick = () => { const c = $('code-manuel').value.trim(); if (c) { $('code-manuel').value = ''; dernier = {code: '', t: 0}; traiter(c); } };
+$('code-manuel').onkeydown = e => { if (e.key === 'Enter') $('b-manuel').click(); };
+$('b-activer').onclick = activer; $('b-annuler-vente').onclick = fermerVente;
+$('f-mode').onchange = majChampsVente; $('f-montant').oninput = majChampsVente;
+$('b-liste').onclick = majListe; $('b-sync').onclick = synchroniser;
+$('b-deco').onclick = async () => { try { await api('deconnexion', {}); } catch (e) {} deconnecte(); };
+setInterval(() => { if (mode === 'controle') { synchroniser(); majListe(); } }, 30000);
+window.addEventListener('online', () => { etatReseau(true); synchroniser(); }); window.addEventListener('offline', () => etatReseau(false));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+api('moi').then(r => r.ok && demarrer(r)).catch(() => etatReseau(false));
+</script></body></html>

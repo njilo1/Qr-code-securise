@@ -1,0 +1,10 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Liste de secours, Gala FS</title>
+<style>body{font:12px system-ui,sans-serif;margin:18px}h1{font-size:16px;margin:0}p{margin:2px 0 10px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:4px 6px;text-align:left}td.c{width:28px}
+@media print{button{display:none}}</style></head><body>
+<button onclick="print()">Imprimer</button>
+<h1>Gala FS UEB : liste de secours des billets valides</h1>
+<p>Générée le {{ date }}, {{ rows|length }} billets. Cochez à la main à l'entrée.</p>
+<table><tr><th>Nom</th><th>N°</th><th>Pass</th><th>Déjà entré (système)</th><th>✓</th></tr>
+{% for r in rows %}<tr><td>{{ r.nom }}</td><td>{{ '%03d'|format(r.numero) }}</td><td>{{ r.type_pass }}</td><td>{{ 'oui' if r.statut=='utilise' else '' }}</td><td class="c"></td></tr>{% endfor %}
+</table></body></html>

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block corps %}
+<main class="accueil">
+ <img src="/static/logo.png" alt="Logo de l'association des étudiants de la Faculté des sciences" width="104" height="104">
+ <h1>Tableau de bord du gala</h1>
+ <p>Réservé aux administrateurs</p>
+ <form method="post" class="carte">
+  <label for="pin">Code PIN admin</label>
+  <input id="pin" name="pin" type="password" inputmode="numeric" autocomplete="off" autofocus required>
+  <button class="btn">Se connecter</button>
+  {% if err %}<p class="err" role="alert">{{ err }}</p>{% endif %}
+ </form>
+</main>
+{% endblock %}
