@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import io
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -33,6 +34,9 @@ PRIX = {"SIMPLE": 2000, "VIP": 5000, "COUPLE": 7000, "PREMIUM": 10000}
 MAX_ESSAIS = 5        # PIN faux tolérés par adresse IP...
 BLOCAGE = 15 * 60     # ...sur cette durée, en secondes
 PAR_PAGE = 15         # lignes du journal par page
+REMISE = 1000         # réduction en FCFA, confirmée par le PIN du vendeur...
+REMISE_MAX = 100      # ...pour les 100 premiers billets, tous vendeurs confondus
+SQL_REMISES = "SELECT COUNT(*) FROM billets WHERE promo=1 AND statut IN ('actif','utilise')"
 
 app = Flask(__name__)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
@@ -51,13 +55,14 @@ CREATE TABLE IF NOT EXISTS billets(
   prix INTEGER NOT NULL, jeton TEXT UNIQUE NOT NULL, sceau TEXT NOT NULL,
   code_secours TEXT UNIQUE NOT NULL, statut TEXT NOT NULL DEFAULT 'stock',
   nom TEXT, telephone TEXT, filiere TEXT, montant INTEGER, mode_paiement TEXT, ref_paiement TEXT,
-  vendeur_id INTEGER, date_vente TEXT, date_entree TEXT, porte TEXT, controleur_id INTEGER);
+  vendeur_id INTEGER, date_vente TEXT, date_entree TEXT, porte TEXT, controleur_id INTEGER,
+  promo INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS utilisateurs(
   id INTEGER PRIMARY KEY, nom TEXT UNIQUE NOT NULL, role TEXT NOT NULL,
   pin_hash TEXT NOT NULL, lot_debut INTEGER, lot_fin INTEGER, actif INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS lots(
   utilisateur_id INTEGER NOT NULL, type_pass TEXT NOT NULL, debut INTEGER NOT NULL, fin INTEGER NOT NULL,
-  PRIMARY KEY(utilisateur_id, type_pass));
+  PRIMARY KEY(utilisateur_id, type_pass, debut));
 CREATE TABLE IF NOT EXISTS journal(
   id INTEGER PRIMARY KEY, billet_id INTEGER, utilisateur_id INTEGER, action TEXT NOT NULL,
   motif TEXT, horodatage TEXT NOT NULL);
@@ -90,7 +95,19 @@ def journaliser(billet_id, action, motif=None):
 
 
 def migrer(d):
-    """Ancien lot unique (du N° au N°) découpé en un lot par type de billet."""
+    """Met à niveau une base créée par une version précédente."""
+    if not any(c[1] == "promo" for c in d.execute("PRAGMA table_info(billets)")):
+        d.execute("ALTER TABLE billets ADD COLUMN promo INTEGER NOT NULL DEFAULT 0")
+    cle_lots = [c[1] for c in d.execute("PRAGMA table_info(lots)") if c[5]]
+    if "debut" not in cle_lots:      # une seule plage par type auparavant
+        d.executescript("""BEGIN;
+            ALTER TABLE lots RENAME TO lots_ancien;
+            CREATE TABLE lots(utilisateur_id INTEGER NOT NULL, type_pass TEXT NOT NULL,
+              debut INTEGER NOT NULL, fin INTEGER NOT NULL, PRIMARY KEY(utilisateur_id, type_pass, debut));
+            INSERT INTO lots SELECT utilisateur_id, type_pass, debut, fin FROM lots_ancien;
+            DROP TABLE lots_ancien;
+            COMMIT;""")
+    # ancien lot unique (du N° au N°) découpé en un lot par type de billet
     with d:
         d.execute("""INSERT OR IGNORE INTO lots(utilisateur_id,type_pass,debut,fin)
             SELECT u.id, b.type_pass, MIN(b.numero), MAX(b.numero) FROM utilisateurs u
@@ -104,9 +121,28 @@ def lots_de(uid):
     return [{"type": r["type_pass"], "debut": r["debut"], "fin": r["fin"]} for r in rows]
 
 
+def nom_type(t):
+    return t if t == "VIP" else t.capitalize()
+
+
+def texte_plages(plages_):
+    return ", ".join(f"{a:03d}" if a == b else f"{a:03d} à {b:03d}" for a, b in plages_)
+
+
 def texte_lots(lots):
-    return ", ".join(f"{x['type'] if x['type'] == 'VIP' else x['type'].capitalize()}"
-                     f" {x['debut']:03d} à {x['fin']:03d}" for x in lots)
+    return ", ".join(f"{nom_type(t)} " + texte_plages([(x["debut"], x["fin"]) for x in lots if x["type"] == t])
+                     for t in PRIX if any(x["type"] == t for x in lots))
+
+
+def en_plages(numeros):
+    """{1, 2, 3, 7} donne [(1, 3), (7, 7)]."""
+    res = []
+    for n in sorted(numeros):
+        if res and res[-1][1] == n - 1:
+            res[-1] = (res[-1][0], n)
+        else:
+            res.append((n, n))
+    return res
 
 
 def plages():
@@ -115,29 +151,50 @@ def plages():
         "SELECT type_pass, MIN(numero) a, MAX(numero) b FROM billets GROUP BY type_pass")}
 
 
+def numeros_libres(t):
+    """Billets en stock confiés à aucun vendeur."""
+    return [r[0] for r in db().execute(
+        """SELECT numero FROM billets b WHERE type_pass=? AND statut='stock' AND NOT EXISTS
+           (SELECT 1 FROM lots l WHERE b.numero BETWEEN l.debut AND l.fin) ORDER BY numero""", (t,))]
+
+
+def lire_numeros(texte):
+    """« 1 à 30, 45, 81-90 » donne l'ensemble des numéros, ou None si illisible."""
+    numeros = set()
+    for morceau in re.split(r"[,;]", texte):
+        if not morceau.strip():
+            continue
+        m = re.fullmatch(r"\s*(\d{1,4})\s*(?:(?:-|à|a)\s*(\d{1,4})\s*)?", morceau)
+        if not m:
+            return None
+        a, b = int(m[1]), int(m[2] or m[1])
+        if not 0 < a <= b:
+            return None
+        numeros.update(range(a, b + 1))
+    return numeros
+
+
 def lire_lots(f, uid=0):
-    """Lots cochés dans le formulaire. Renvoie (lots, message d'erreur)."""
+    """Numéros saisis par type dans le formulaire. Renvoie (lots, message d'erreur)."""
     connues, lots = plages(), []
-    for t in f.getlist("types"):
-        if t not in PRIX:
-            abort(400)
-        nom = t if t == "VIP" else t.capitalize()
-        debut, fin = f.get(f"debut_{t}", type=int), f.get(f"fin_{t}", type=int)
-        if not debut or not fin or debut > fin:
-            return None, f"Lot {nom} : indiquez le premier et le dernier numéro."
-        if connues:
+    for t in PRIX:
+        nom, numeros = nom_type(t), lire_numeros(f.get(f"num_{t}", ""))
+        if numeros is None:
+            return None, f"Lot {nom} : écrivez les numéros comme ceci : 1 à 30, 45."
+        if numeros and connues:
             a, b = connues.get(t, (0, -1))
-            if debut < a or fin > b:
+            if min(numeros) < a or max(numeros) > b:
                 return None, f"Lot {nom} : les numéros {nom} vont de {a:03d} à {b:03d}."
-        # un billet papier ne peut être confié qu'à un seul vendeur
-        pris = db().execute("""SELECT u.nom, l.debut, l.fin FROM lots l JOIN utilisateurs u ON u.id=l.utilisateur_id
-            WHERE l.utilisateur_id<>? AND l.debut<=? AND l.fin>=? ORDER BY l.debut""", (uid, fin, debut)).fetchone()
-        if pris:
-            return None, (f"Lot {nom} : les numéros {max(debut, pris['debut']):03d} à {min(fin, pris['fin']):03d}"
-                          f" sont déjà confiés à {pris['nom']}.")
-        lots.append((t, debut, fin))
+        for debut, fin in en_plages(numeros):
+            # un billet papier ne peut être confié qu'à un seul vendeur
+            pris = db().execute("""SELECT u.nom, l.debut, l.fin FROM lots l JOIN utilisateurs u ON u.id=l.utilisateur_id
+                WHERE l.utilisateur_id<>? AND l.debut<=? AND l.fin>=? ORDER BY l.debut""", (uid, fin, debut)).fetchone()
+            if pris:
+                return None, (f"Lot {nom} : les numéros {max(debut, pris['debut']):03d} à {min(fin, pris['fin']):03d}"
+                              f" sont déjà confiés à {pris['nom']}.")
+            lots.append((t, debut, fin))
     if not lots:
-        return None, "Cochez au moins un type de billet pour ce vendeur."
+        return None, "Indiquez au moins un numéro de billet pour ce vendeur."
     return lots, None
 
 
@@ -212,9 +269,10 @@ def connecte(*roles):
     return deco
 
 
-def verifier_pin(pin, role=None):
+def verifier_pin(pin, role=None, uid=None):
     for u in db().execute("SELECT * FROM utilisateurs WHERE actif=1"):
-        if check_password_hash(u["pin_hash"], pin) and (role is None or u["role"] == role):
+        if (role is None or u["role"] == role) and (uid is None or u["id"] == uid) \
+                and check_password_hash(u["pin_hash"], pin):
             return u
     return None
 
@@ -225,7 +283,7 @@ def adresse_client():
     return (entete and request.headers.get(entete)) or request.remote_addr or "?"
 
 
-def essayer_pin(pin, role=None):
+def essayer_pin(pin, role=None, uid=None):
     """verifier_pin avec limite d'essais. Renvoie (utilisateur, message d'erreur)."""
     d, ip, t = db(), adresse_client(), time.time()
     d.execute("DELETE FROM essais WHERE quand<=?", (t - BLOCAGE,))
@@ -234,7 +292,7 @@ def essayer_pin(pin, role=None):
     n, premier = d.execute("SELECT COUNT(*), MIN(quand) FROM essais WHERE ip=?", (ip,)).fetchone()
     d.commit()
     attente = f"Trop d'essais. Réessayez dans {int((premier + BLOCAGE - t) // 60) + 1} min."
-    u = verifier_pin(pin, role) if n <= MAX_ESSAIS else None
+    u = verifier_pin(pin, role, uid) if n <= MAX_ESSAIS else None
     if u or n > MAX_ESSAIS:      # un PIN juste ou un essai refusé d'office ne compte pas
         d.execute("DELETE FROM essais WHERE id=?", (essai,))
         d.commit()
@@ -274,7 +332,8 @@ def consulter():
     b, err = trouver_billet(request.json.get("code"))
     if err:
         return jsonify(ok=False, erreur="Faux billet ou code inconnu", etat="faux")
-    return jsonify(ok=True, billet=public(b))
+    return jsonify(ok=True, billet=public(b), remise=REMISE,
+                   remises_restantes=max(0, REMISE_MAX - db().execute(SQL_REMISES).fetchone()[0]))
 
 
 @app.post("/api/activer")
@@ -294,8 +353,13 @@ def activer():
     tel = "".join(ch for ch in (d.get("telephone") or "") if ch.isdigit() or ch == "+")
     if len(nom) < 3 or len(tel) < 8:
         return jsonify(ok=False, erreur="Nom et téléphone obligatoires")
-    montant = b["prix"]
-    if d.get("montant") not in (None, "", b["prix"]) and int(d["montant"]) != b["prix"]:
+    montant, promo = b["prix"], 1 if d.get("remise") else 0
+    if promo:
+        moi_, err = essayer_pin(str(d.get("pin", "")), uid=session["uid"])
+        if not moi_:
+            return jsonify(ok=False, erreur=f"Confirmez la réduction avec votre PIN. {err}")
+        montant = b["prix"] - REMISE
+    elif d.get("montant") not in (None, "", b["prix"]) and int(d["montant"]) != b["prix"]:
         admin_ok, err = essayer_pin(str(d.get("pin_admin", "")), "admin")
         if not admin_ok:
             return jsonify(ok=False, erreur=f"Une réduction exige le PIN d'un admin. {err}")
@@ -303,10 +367,14 @@ def activer():
     mode = d.get("mode_paiement") if d.get("mode_paiement") in ("especes", "mobile_money") else "especes"
     cur = db().execute(
         "UPDATE billets SET statut='actif', nom=?, telephone=?, filiere=?, montant=?, mode_paiement=?,"
-        " ref_paiement=?, vendeur_id=?, date_vente=? WHERE id=? AND statut='stock'",
+        " ref_paiement=?, vendeur_id=?, date_vente=?, promo=? WHERE id=? AND statut='stock'"
+        # la limite est vérifiée dans la même requête : deux ventes simultanées ne la dépassent pas
+        f" AND (?=0 OR ({SQL_REMISES})<?)",
         (nom, tel, (d.get("filiere") or "").strip(), montant, mode, (d.get("ref_paiement") or "").strip(),
-         session["uid"], maintenant(), b["id"]))
+         session["uid"], maintenant(), promo, b["id"], promo, REMISE_MAX))
     if cur.rowcount != 1:
+        if promo and db().execute(SQL_REMISES).fetchone()[0] >= REMISE_MAX:
+            return jsonify(ok=False, erreur=f"Les {REMISE_MAX} réductions sont épuisées. Vendez au prix normal.")
         return jsonify(ok=False, erreur="Billet modifié entre-temps, rescannez")
     journaliser(b["id"], "activation", f"{nom} {montant} FCFA" + (" (réduction)" if montant != b["prix"] else ""))
     db().commit()
@@ -434,7 +502,8 @@ def admin():
     vendeurs = q("""SELECT u.id, u.nom, u.role, u.actif, u.pin_hash='' supprime,
         (SELECT COUNT(*) FROM billets b WHERE b.vendeur_id=u.id AND b.statut IN ('actif','utilise')) vendus,
         (SELECT COALESCE(SUM(montant),0) FROM billets b WHERE b.vendeur_id=u.id AND b.statut IN ('actif','utilise') AND mode_paiement='especes') especes,
-        (SELECT COALESCE(SUM(montant),0) FROM billets b WHERE b.vendeur_id=u.id AND b.statut IN ('actif','utilise') AND mode_paiement='mobile_money') momo
+        (SELECT COALESCE(SUM(montant),0) FROM billets b WHERE b.vendeur_id=u.id AND b.statut IN ('actif','utilise') AND mode_paiement='mobile_money') momo,
+        (SELECT COUNT(*) FROM billets b WHERE b.vendeur_id=u.id AND b.promo=1 AND b.statut IN ('actif','utilise')) reduits
         FROM utilisateurs u ORDER BY u.role, u.nom""").fetchall()
     vendeurs = [v for v in vendeurs if not v["supprime"] or v["vendus"]]
     lots = {v["id"]: lots_de(v["id"]) for v in vendeurs}
@@ -454,7 +523,13 @@ def admin():
                     " ORDER BY numero LIMIT 50", (like, like, recherche.lstrip("0") or "0")).fetchall()
     choisi = request.args.get("pass") if request.args.get("pass") in PRIX else None
     jours, courbes = evolution_ventes()
-    return render_template("admin.html", a_changer=a_changer, lots=lots, membre=membre, plages=plages(), jours=jours, courbes=courbes, choisi=choisi,
+    libres = {t: numeros_libres(t) for t in PRIX}
+    return render_template("admin.html", libres={t: texte_plages(en_plages(n)) for t, n in libres.items()},
+                           nb_libres={t: len(n) for t, n in libres.items()},
+                           remises=q(SQL_REMISES).fetchone()[0], remise=REMISE, remise_max=REMISE_MAX,
+                           saisies={v["id"]: {t: texte_plages([(x["debut"], x["fin"]) for x in lots[v["id"]] if x["type"] == t])
+                                              for t in PRIX} for v in vendeurs},
+                           a_changer=a_changer, lots=lots, membre=membre, plages=plages(), jours=jours, courbes=courbes, choisi=choisi,
                            detail=ventes_par_vendeur(choisi) if choisi else [], stats=stats, par_type=par_type, vendeurs=vendeurs, page=page, pages=pages,
                            journal=journal, trouves=trouves, recherche=recherche, nom=session["nom"],
                            total=sum(stats.values()))
@@ -495,6 +570,32 @@ def admin_lots(uid):
     enregistrer_lots(uid, lots)
     db().commit()
     flash(f"Lots de {u['nom']} enregistrés.")
+    return redirect(url_for("admin", vue="equipe"))
+
+
+@app.post("/admin/utilisateur/<int:uid>/ajouter")
+@connecte("admin")
+def admin_ajouter(uid):
+    """Donne à un vendeur les prochains billets libres d'un type, même s'ils ne se suivent pas."""
+    d = db()
+    u = d.execute("SELECT * FROM utilisateurs WHERE id=? AND role='vendeur' AND pin_hash<>''", (uid,)).fetchone() or abort(404)
+    t, n = request.form.get("type"), request.form.get("quantite", type=int)
+    if t not in PRIX:
+        abort(400)
+    d.execute("BEGIN IMMEDIATE")      # deux admins ne peuvent pas donner les mêmes numéros
+    libres = numeros_libres(t)
+    if not n or n < 1 or n > len(libres):
+        d.rollback()
+        flash(f"Il reste {len(libres)} billets {nom_type(t)} libres." if libres else
+              f"Aucun billet {nom_type(t)} libre. Retirez d'abord des numéros non vendus à un autre vendeur.", "erreur")
+        return redirect(url_for("admin", vue="equipe", membre=uid))
+    donnes = libres[:n]
+    actuels = {k for x in lots_de(uid) if x["type"] == t for k in range(x["debut"], x["fin"] + 1)}
+    d.execute("DELETE FROM lots WHERE utilisateur_id=? AND type_pass=?", (uid, t))
+    d.executemany("INSERT INTO lots(utilisateur_id,type_pass,debut,fin) VALUES(?,?,?,?)",
+                  [(uid, t, a, b) for a, b in en_plages(actuels | set(donnes))])
+    d.commit()
+    flash(f"Remettez à {u['nom']} les billets {nom_type(t)} N° {texte_plages(en_plages(donnes))}.")
     return redirect(url_for("admin", vue="equipe"))
 
 
@@ -558,7 +659,7 @@ def admin_billet(numero, action):
         db().execute("UPDATE billets SET statut='annule' WHERE id=?", (b["id"],))
     elif action == "remettre_en_stock" and b["statut"] in ("actif", "annule"):
         db().execute("UPDATE billets SET statut='stock', nom=NULL, telephone=NULL, filiere=NULL, montant=NULL,"
-                     " mode_paiement=NULL, ref_paiement=NULL, vendeur_id=NULL, date_vente=NULL WHERE id=?", (b["id"],))
+                     " mode_paiement=NULL, ref_paiement=NULL, vendeur_id=NULL, date_vente=NULL, promo=0 WHERE id=?", (b["id"],))
     elif action == "reactiver" and b["statut"] == "annule" and b["nom"]:
         db().execute("UPDATE billets SET statut='actif' WHERE id=?", (b["id"],))
     elif action == "corriger" and b["statut"] in ("actif", "utilise"):
@@ -580,7 +681,7 @@ def admin_billet(numero, action):
 def admin_export(quoi):
     if quoi == "billets":
         rows = db().execute("""SELECT b.numero, b.type_pass, b.prix, b.statut, b.nom, b.telephone, b.filiere,
-            b.montant, b.mode_paiement, b.ref_paiement, v.nom vendeur, b.date_vente, b.date_entree, b.porte
+            b.montant, b.promo reduction, b.mode_paiement, b.ref_paiement, v.nom vendeur, b.date_vente, b.date_entree, b.porte
             FROM billets b LEFT JOIN utilisateurs v ON v.id=b.vendeur_id ORDER BY b.numero""").fetchall()
     elif quoi == "journal":
         rows = db().execute("""SELECT j.horodatage, j.action, b.numero, u.nom utilisateur, j.motif FROM journal j

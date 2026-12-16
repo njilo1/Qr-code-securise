@@ -16,14 +16,12 @@
 {% macro acces(v) %}{% if v.nom == nom %}<span class="muted">Votre compte</span>{% elif not v.supprime %}<div class="acces"><form method="post" action="/admin/utilisateur/{{ v.id }}/basculer"><button class="sec">{{ 'Suspendre' if v.actif else 'Réactiver' }}</button></form>
  <form method="post" action="/admin/utilisateur/{{ v.id }}/supprimer" data-nom="{{ v.nom }}" onsubmit="return confirm('Supprimer ' + this.dataset.nom + ' ? Cette action est définitive.')"><button class="sec danger">Supprimer</button></form></div>{% endif %}{% endmacro %}
 {% macro etat_membre(v) %}{% if v.supprime %}<span class="etat annule">Supprimé</span>{% elif not v.actif %}<span class="etat annule">Suspendu</span>{% endif %}{% endmacro %}
-{% macro choix_lots(actuels) %}<fieldset class="lots"><legend>Types de billets confiés</legend>
- {% for type in ['SIMPLE','VIP','COUPLE','PREMIUM'] %}{% set l = actuels|selectattr('type','equalto',type)|first %}{% set p = plages.get(type) %}
- <div class="lot-type" role="group" aria-label="{{ nom_pass(type) }}">
-  <label class="coche-type"><input type="checkbox" name="types" value="{{ type }}" {% if l %}checked{% endif %}>{{ pass(type) }}{% if p %}<span class="muted">N° {{ '%03d'|format(p[0]) }} à {{ '%03d'|format(p[1]) }}</span>{% endif %}</label>
-  <div class="duo">
-   <div><label for="du-{{ type }}">Du N°</label><input id="du-{{ type }}" name="debut_{{ type }}" type="number" inputmode="numeric" {% if p %}min="{{ p[0] }}" max="{{ p[1] }}"{% endif %} value="{{ l.debut if l else '' }}"></div>
-   <div><label for="au-{{ type }}">au N°</label><input id="au-{{ type }}" name="fin_{{ type }}" type="number" inputmode="numeric" {% if p %}min="{{ p[0] }}" max="{{ p[1] }}"{% endif %} value="{{ l.fin if l else '' }}"></div>
-  </div>
+{% macro choix_lots(saisie) %}<fieldset class="lots"><legend>Numéros confiés</legend>
+ <p class="muted">Exemple : 1 à 30, 45. Laissez vide pour un type non confié.</p>
+ {% for type in ['SIMPLE','VIP','COUPLE','PREMIUM'] %}
+ <div class="lot-type">
+  <label for="num-{{ type }}">{{ pass(type) }}<span class="muted">Libres : {{ libres[type] or 'aucun' }}</span></label>
+  <input id="num-{{ type }}" name="num_{{ type }}" value="{{ saisie.get(type, '') }}" autocomplete="off">
  </div>{% endfor %}
 </fieldset>{% endmacro %}
 {% set libelles = {'stock':'En stock','actif':'Vendu','utilise':'Entré','annule':'Annulé'} %}
@@ -61,7 +59,7 @@
 
 {% if vue == 'accueil' %}
 <div class="grille quatre bilan">
- <section class="carte chiffre forte"><div class="haut">Recette<span class="pastille">{{ ico('argent') }}</span></div><strong>{{ fcfa(recette) }} <small>FCFA</small></strong><p>Espèces et Mobile Money</p></section>
+ <section class="carte chiffre forte"><div class="haut">Recette<span class="pastille">{{ ico('argent') }}</span></div><strong>{{ fcfa(recette) }} <small>FCFA</small></strong><p>Réductions accordées : {{ remises }} sur {{ remise_max }}</p></section>
  <section class="carte chiffre"><div class="haut">Billets vendus<span class="pastille">{{ ico('billets') }}</span></div><strong>{{ vendus }} <small>sur {{ total }}</small></strong><p>{{ stats.get('stock',0) }} en stock, {{ stats.get('annule',0) }} annulés</p></section>
  <section class="carte chiffre"><div class="haut">Entrées<span class="pastille">{{ ico('porte') }}</span></div><strong>{{ entrees }} <small>sur {{ vendus }}</small></strong><p>{{ vendus - entrees }} acheteurs attendus</p></section>
 </div>
@@ -74,7 +72,7 @@
 </div>
 <div class="grille deux">
  <section class="carte"><div class="titre-carte"><h2>Ventes par vendeur</h2><a href="/admin?vue=equipe">Voir l'équipe</a></div>
-  <ul class="liste">{% for v in vendeurs if v.role == 'vendeur' %}<li><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><b>{{ v.nom }}</b><span>{% if not v.supprime %}{{ nb(lots[v.id]|length, 'lot') }}, {% endif %}{{ nb(v.vendus, 'billet') }} vendu{{ 's' if v.vendus > 1 else '' }}</span></div></div>
+  <ul class="liste">{% for v in vendeurs if v.role == 'vendeur' %}<li><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><b>{{ v.nom }}</b><span>{% if not v.supprime %}{{ nb(lots[v.id]|length, 'lot') }}, {% endif %}{{ nb(v.vendus, 'billet') }} vendu{{ 's' if v.vendus > 1 else '' }}{% if v.reduits %}, dont {{ v.reduits }} à prix réduit{% endif %}</span></div></div>
    <div class="fin"><b>{{ fcfa(v.especes) }} FCFA</b><span>en espèces à reverser</span></div></li>{% else %}<li class="vide">Aucun vendeur. Ajoutez-en un dans Équipe.</li>{% endfor %}</ul></section>
  <section class="carte"><div class="titre-carte"><h2>Activité récente</h2><a href="/admin?vue=journal">Voir le journal</a></div>
   <ul class="liste">{% for j in journal[:6] %}<li><div><b>{{ actions.get(j.action, j.action) }}{% if j.numero %}, billet {{ '%03d'|format(j.numero) }}{% endif %}</b><span>{{ j.unom or '' }}</span></div><span class="fin">{{ quand(j.horodatage) }}</span></li>{% else %}<li class="vide">Aucune opération pour le moment.</li>{% endfor %}</ul></section>
@@ -103,7 +101,7 @@
    <tr><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><span class="son-nom">{{ v.nom }} {{ etat_membre(v) }}</span><small>{% if not vend %}{{ roles[v.role] }}{% elif v.supprime %}Compte fermé{% else %}{{ nb(lots[v.id]|length, 'lot') }}, {{ nb(total, 'billet') }}{% endif %}</small></div></div></td>
     <td class="n" data-label="Vendus">{% if vend %}{{ v.vendus }}{% if total %} sur {{ total }}{% endif %}{% endif %}</td><td class="n" data-label="Espèces">{{ fcfa(v.especes) if vend else '' }}</td><td class="n" data-label="Mobile Money">{{ fcfa(v.momo) if vend else '' }}</td>
     <td class="n">{{ acces(v) }}{% if not v.supprime %}<a class="lien-pin" href="/admin?vue=equipe&amp;pin={{ v.id }}#pin">Changer le PIN<span class="lu"> de {{ v.nom }}</span></a>{% endif %}</td></tr>
-   {% if vend and not v.supprime %}<tr class="rang-lots"><td colspan="5"><div class="mes-lots"><ul>{% for l in lots[v.id] %}<li>{{ pass(l.type) }}<span>{{ '%03d'|format(l.debut) }} à {{ '%03d'|format(l.fin) }}</span></li>{% else %}<li class="muted">Aucun lot attribué</li>{% endfor %}</ul><a href="/admin?vue=equipe&amp;membre={{ v.id }}#lots">Modifier les lots<span class="lu"> de {{ v.nom }}</span></a></div></td></tr>{% endif %}
+   {% if vend and not v.supprime %}<tr class="rang-lots"><td colspan="5"><div class="mes-lots"><ul>{% for l in lots[v.id] %}<li>{{ pass(l.type) }}<span>{{ '%03d'|format(l.debut) }}{% if l.fin != l.debut %} à {{ '%03d'|format(l.fin) }}{% endif %}</span></li>{% else %}<li class="muted">Aucun lot attribué</li>{% endfor %}</ul><a href="/admin?vue=equipe&amp;membre={{ v.id }}#lots">Gérer les billets<span class="lu"> de {{ v.nom }}</span></a></div></td></tr>{% endif %}
   </tbody>{% endfor %}</table></div>
   <p class="muted" style="margin-top:12px">Chaque vendeur doit reverser ses espèces. Le Mobile Money arrive sur le compte de l'AE : vérifiez les références dans l'export.</p></section>
  {% if a_changer %}
@@ -114,10 +112,17 @@
    <a class="btn sec" href="/admin?vue=equipe">Annuler</a>
   </form></section>
  {% elif membre %}
- <section class="carte" id="lots"><h2>Lots de {{ membre.nom }}</h2>
+ <section class="carte" id="lots"><h2>Billets de {{ membre.nom }}</h2>
+  <form method="post" action="/admin/utilisateur/{{ membre.id }}/ajouter" class="formulaire ajout">
+   <h3>Donner d'autres billets</h3>
+   <label for="a-type">Type de billet</label><select id="a-type" name="type">{% for type in ['SIMPLE','VIP','COUPLE','PREMIUM'] %}<option value="{{ type }}">{{ nom_pass(type) }}, {{ nb(nb_libres[type], 'libre') }}</option>{% endfor %}</select>
+   <label for="a-nb">Combien de billets</label><input id="a-nb" name="quantite" type="number" inputmode="numeric" min="1" required>
+   <button class="btn">Donner ces billets</button>
+  </form>
+  <h3>Corriger les numéros</h3>
   <form method="post" action="/admin/utilisateur/{{ membre.id }}/lots" class="formulaire">
-   {{ choix_lots(lots[membre.id]) }}
-   <button class="btn">Enregistrer les lots</button>
+   {{ choix_lots(saisies[membre.id]) }}
+   <button class="btn">Enregistrer les numéros</button>
    <a class="btn sec" href="/admin?vue=equipe">Annuler</a>
   </form></section>
  {% else %}
@@ -125,7 +130,7 @@
   <form method="post" action="/admin/utilisateur" class="formulaire">
    <label for="m-nom">Nom</label><input id="m-nom" name="nom" required autocomplete="off">
    <label for="m-role">Rôle</label><select id="m-role" name="role"><option value="vendeur">Vendeur</option><option value="controleur">Contrôleur</option><option value="admin">Admin</option></select>
-   {{ choix_lots([]) }}
+   {{ choix_lots({}) }}
    <label for="m-pin">PIN (4 chiffres ou plus)</label><input id="m-pin" name="pin" required minlength="4" inputmode="numeric" autocomplete="off">
    <button class="btn">Ajouter</button>
   </form></section>
@@ -184,14 +189,10 @@ matchMedia('(min-width:821px)').addEventListener('change', () => { if (menu.clas
 {% if vue == 'equipe' %}<script>
 const role = document.getElementById('m-role'), choix = document.querySelector('.lots');
 const majLots = () => {
-  if (!choix) return;
-  if (role) { const v = role.value === 'vendeur'; choix.classList.toggle('cache', !v); choix.disabled = !v; }
-  choix.querySelectorAll('.lot-type').forEach(d => {
-    const coche = d.querySelector('[type=checkbox]').checked, duo = d.querySelector('.duo');
-    duo.classList.toggle('cache', !coche); duo.querySelectorAll('input').forEach(i => i.required = coche);
-  });
+  if (!choix || !role) return;
+  const v = role.value === 'vendeur'; choix.classList.toggle('cache', !v); choix.disabled = !v;
 };
-if (choix) choix.onchange = majLots; if (role) role.onchange = majLots; majLots();
+if (role) role.onchange = majLots; majLots();
 </script>{% endif %}
 {% if vue in ('accueil','journal','pass') %}<script>setInterval(() => { if (!document.querySelector('.cote.ouvert')) location.reload(); }, 30000)</script>{% endif %}
 {% endblock %}

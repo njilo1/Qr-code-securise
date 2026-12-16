@@ -22,6 +22,7 @@
 .reseau:not(.hors){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #appli header{flex-wrap:nowrap}
 #appli header nav button{white-space:nowrap}
+.remise{display:flex;gap:10px;align-items:center;min-height:44px}.remise input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:var(--rouge)}.remise.cache{display:none}
 #verdict{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:9;cursor:pointer}
 #verdict.ok{display:flex;background:var(--surface)}
 #verdict.ko{display:flex;background:var(--alerte);color:#fff}
@@ -75,9 +76,11 @@
    <label for="f-nom">Nom et prénom de l'acheteur</label><input id="f-nom" autocomplete="off">
    <label for="f-tel">Téléphone (WhatsApp)</label><input id="f-tel" type="tel" autocomplete="off" placeholder="6XX XX XX XX">
    <label for="f-filiere">Filière et niveau (facultatif)</label><input id="f-filiere" placeholder="Informatique L3">
+   <label id="f-remise-bloc" class="remise cache"><input type="checkbox" id="f-remise"><span id="f-remise-texte"></span></label>
    <div class="rangee"><div><label for="f-mode">Paiement</label><select id="f-mode"><option value="especes">Espèces</option><option value="mobile_money">Mobile Money</option></select></div>
    <div><label for="f-montant">Montant (FCFA)</label><input id="f-montant" inputmode="numeric" autocomplete="off"></div></div>
    <div id="f-ref-bloc" class="cache"><label for="f-ref">Référence de la transaction</label><input id="f-ref" autocomplete="off" spellcheck="false"></div>
+   <div id="f-pin-vendeur-bloc" class="cache"><label for="f-pin-vendeur">Votre code PIN, pour confirmer la réduction</label><input id="f-pin-vendeur" type="password" inputmode="numeric" autocomplete="off"></div>
    <div id="f-pin-bloc" class="cache"><label for="f-pin-admin">Réduction : PIN d'un admin</label><input id="f-pin-admin" type="password" inputmode="numeric"></div>
    <p class="err" id="err-vente" role="alert"></p>
    <button class="btn" id="b-activer">Activer le billet</button><button class="btn sec" id="b-annuler-vente">Annuler</button>
@@ -95,7 +98,7 @@
 <script src="/static/html5-qrcode.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-let moi = null, mode = null, scanner = null, enPause = false, dernier = {code: '', t: 0}, billetCourant = null, codeCourant = '';
+let moi = null, mode = null, scanner = null, enPause = false, dernier = {code: '', t: 0}, billetCourant = null, codeCourant = '', remise = 0;
 const PRIX = {SIMPLE: 2000, VIP: 5000, COUPLE: 7000, PREMIUM: 10000};
 const n3 = n => String(n).padStart(3, '0');
 const fcfa = n => Number(n).toLocaleString('fr-FR').replace(/ | /g, ' ') + ' FCFA';
@@ -131,7 +134,8 @@ function demarrer(u) {
   moi = u; mode = u.role === 'controleur' ? 'controle' : 'vente';
   $('pin').value = ''; $('ecran-connexion').classList.add('cache'); $('appli').classList.remove('cache');
   $('qui').textContent = u.nom;
-  $('role').textContent = mode === 'controle' ? 'Contrôle à l\'entrée' : 'Vente' + (u.lots || []).map(l => `, ${l.type === 'VIP' ? 'VIP' : l.type[0] + l.type.slice(1).toLowerCase()} ${n3(l.debut)} à ${n3(l.fin)}`).join('');
+  $('role').textContent = mode === 'controle' ? 'Contrôle à l\'entrée' : 'Vente' + ['SIMPLE', 'VIP', 'COUPLE', 'PREMIUM'].map(t => { const p = (u.lots || []).filter(l => l.type === t).map(l => l.debut === l.fin ? n3(l.debut) : `${n3(l.debut)} à ${n3(l.fin)}`);
+    return p.length ? `, ${t === 'VIP' ? t : t[0] + t.slice(1).toLowerCase()} ${p.join(', ')}` : ''; }).join('');
   $('consigne').textContent = mode === 'controle' ? 'Scannez le billet à l\'entrée' : 'Scannez le billet à vendre';
   $('opt-controle').classList.toggle('cache', mode !== 'controle');
   if (mode === 'controle') { const p = localStorage.getItem('porte'); if (p) $('porte').value = p; majListe(); majFile(); }
@@ -164,21 +168,27 @@ async function consulterVente(code) {
     if (b.statut !== 'stock') { bip(false); afficherResultat(ficheBillet(b)); return; }
     bip(true); billetCourant = b; codeCourant = code;
     $('vf-titre').textContent = `Billet N° ${n3(b.numero)}`; $('vf-pass').outerHTML = badge(b.type_pass).replace('<span', '<span id="vf-pass"');
-    ['f-nom', 'f-tel', 'f-filiere', 'f-ref', 'f-pin-admin'].forEach(i => $(i).value = '');
+    ['f-nom', 'f-tel', 'f-filiere', 'f-ref', 'f-pin-admin', 'f-pin-vendeur'].forEach(i => $(i).value = '');
+    remise = r.remise; $('f-remise').checked = false; $('f-montant').readOnly = false;
+    $('f-remise-bloc').classList.toggle('cache', !r.remises_restantes);
+    $('f-remise-texte').textContent = `Réduction de ${fcfa(r.remise)} (encore ${r.remises_restantes})`;
     $('f-montant').value = b.prix; $('f-mode').value = 'especes'; majChampsVente();
     $('vente-form').classList.remove('cache'); $('zone-scan').classList.add('cache'); $('f-nom').focus();
   } catch (e) { enPause = false; if (e.message !== 'session') afficherResultat('<p class="err">Pas de réseau : la vente exige une connexion.</p>'); }
 }
 function majChampsVente() {
   $('f-ref-bloc').classList.toggle('cache', $('f-mode').value !== 'mobile_money');
-  $('f-pin-bloc').classList.toggle('cache', !billetCourant || Number($('f-montant').value) === billetCourant.prix);
+  const reduit = $('f-remise').checked;
+  $('f-pin-vendeur-bloc').classList.toggle('cache', !reduit);
+  $('f-pin-bloc').classList.toggle('cache', reduit || !billetCourant || Number($('f-montant').value) === billetCourant.prix);
 }
 function fermerVente() { $('vente-form').classList.add('cache'); $('zone-scan').classList.remove('cache'); billetCourant = null; enPause = false; }
 async function activer() {
   $('err-vente').textContent = ''; $('b-activer').disabled = true;
   try {
     const r = await api('activer', {code: codeCourant, nom: $('f-nom').value, telephone: $('f-tel').value, filiere: $('f-filiere').value,
-      mode_paiement: $('f-mode').value, ref_paiement: $('f-ref').value, montant: Number($('f-montant').value), pin_admin: $('f-pin-admin').value});
+      mode_paiement: $('f-mode').value, ref_paiement: $('f-ref').value, montant: Number($('f-montant').value), pin_admin: $('f-pin-admin').value,
+      remise: $('f-remise').checked, pin: $('f-pin-vendeur').value});
     if (!r.ok) { $('err-vente').textContent = r.erreur; return; }
     const b = r.billet; fermerVente(); bip(true);
     let tel = b.telephone.replace(/\D/g, ''); if (tel.length === 9) tel = '237' + tel;
@@ -255,6 +265,7 @@ $('verdict').onkeydown = e => { if (e.key === 'Escape') $('verdict').click(); };
 $('b-manuel').onclick = () => { const c = $('code-manuel').value.trim(); if (c) { $('code-manuel').value = ''; dernier = {code: '', t: 0}; traiter(c); } };
 $('code-manuel').onkeydown = e => { if (e.key === 'Enter') $('b-manuel').click(); };
 $('b-activer').onclick = activer; $('b-annuler-vente').onclick = fermerVente;
+$('f-remise').onchange = () => { const r = $('f-remise').checked; $('f-montant').value = billetCourant.prix - (r ? remise : 0); $('f-montant').readOnly = r; majChampsVente(); };
 $('f-mode').onchange = majChampsVente; $('f-montant').oninput = majChampsVente;
 $('b-liste').onclick = majListe; $('b-sync').onclick = synchroniser;
 $('b-deco').onclick = async () => { try { await api('deconnexion', {}); } catch (e) {} deconnecte(); };

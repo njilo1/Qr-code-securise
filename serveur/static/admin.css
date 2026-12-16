@@ -60,16 +60,14 @@ td button{min-height:44px;padding:0 14px;font-size:14px}
 .vide{color:var(--gris);padding:14px 0}
 
 .formulaire label:first-of-type{margin-top:0}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .lots{border:0;margin:14px 0 0;padding:0;min-width:0}
 .lots legend{font-size:14px;font-weight:600;padding:0;margin-bottom:4px}
 .lot-type{border-bottom:1px solid #ebe8e9;padding:2px 0}
 .lot-type:last-child{border-bottom:0}
-.formulaire label.coche-type{display:flex;align-items:center;gap:10px;min-height:44px;margin:0;cursor:pointer}
-.coche-type input{width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:var(--rouge)}
-.coche-type .muted{margin-left:auto;font-weight:400;font-size:13px;white-space:nowrap}
-.lot-type .duo{padding-bottom:8px}
-.lot-type .duo label{margin:0 0 4px;font-weight:400;font-size:13px}
+.formulaire .lot-type label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 10px;margin:8px 0 6px}
+.lot-type label .muted{font-weight:400;font-size:13px}
+.lot-type input{margin-bottom:8px}
+.ajout{border-bottom:1px solid var(--bord);padding-bottom:18px;margin-bottom:18px}
 .acces{display:flex;justify-content:flex-end;gap:8px}
 .acces button.danger{color:var(--alerte);border-color:var(--alerte)}
 .acces button.danger:hover{background:var(--alerte-clair)}
@@ -175,3 +173,5 @@ section.type .jour{grid-template-rows:20px 140px 20px}
   .quatre .forte{grid-column:1/-1}
 }
 @media (max-width:340px){.quatre,.bilan{grid-template-columns:minmax(0,1fr)}}
+
+#lots h3{margin:14px 0 10px}
