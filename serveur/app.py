@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS billets(
   promo INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS utilisateurs(
   id INTEGER PRIMARY KEY, nom TEXT UNIQUE NOT NULL, role TEXT NOT NULL,
-  pin_hash TEXT NOT NULL, lot_debut INTEGER, lot_fin INTEGER, actif INTEGER DEFAULT 1);
+  pin_hash TEXT NOT NULL, lot_debut INTEGER, lot_fin INTEGER, actif INTEGER DEFAULT 1,
+  tous INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS lots(
   utilisateur_id INTEGER NOT NULL, type_pass TEXT NOT NULL, debut INTEGER NOT NULL, fin INTEGER NOT NULL,
   PRIMARY KEY(utilisateur_id, type_pass, debut));
@@ -98,6 +99,8 @@ def migrer(d):
     """Met à niveau une base créée par une version précédente."""
     if not any(c[1] == "promo" for c in d.execute("PRAGMA table_info(billets)")):
         d.execute("ALTER TABLE billets ADD COLUMN promo INTEGER NOT NULL DEFAULT 0")
+    if not any(c[1] == "tous" for c in d.execute("PRAGMA table_info(utilisateurs)")):
+        d.execute("ALTER TABLE utilisateurs ADD COLUMN tous INTEGER NOT NULL DEFAULT 0")
     cle_lots = [c[1] for c in d.execute("PRAGMA table_info(lots)") if c[5]]
     if "debut" not in cle_lots:      # une seule plage par type auparavant
         d.executescript("""BEGIN;
@@ -308,7 +311,7 @@ def connexion():
         return jsonify(ok=False, erreur=err), 403
     session.permanent = True
     session.update(uid=u["id"], role=u["role"], nom=u["nom"], v=empreinte(u))
-    return jsonify(ok=True, nom=u["nom"], role=u["role"], lots=lots_de(u["id"]))
+    return jsonify(ok=True, nom=u["nom"], role=u["role"], lots=lots_de(u["id"]), tous=u["tous"])
 
 
 @app.post("/api/deconnexion")
@@ -322,7 +325,7 @@ def moi():
     u = utilisateur_courant()
     if not u:
         return jsonify(ok=False)
-    return jsonify(ok=True, nom=u["nom"], role=u["role"], lots=lots_de(u["id"]))
+    return jsonify(ok=True, nom=u["nom"], role=u["role"], lots=lots_de(u["id"]), tous=u["tous"])
 
 
 # ------------------------------------------------------------------- vente --
@@ -346,7 +349,7 @@ def activer():
     if b["statut"] != "stock":
         return jsonify(ok=False, erreur=f"Billet déjà {b['statut']}")
     lots = lots_de(session["uid"])
-    if not any(x["debut"] <= b["numero"] <= x["fin"] for x in lots):
+    if not utilisateur_courant()["tous"] and not any(x["debut"] <= b["numero"] <= x["fin"] for x in lots):
         return jsonify(ok=False, erreur=f"Le billet N° {b['numero']:03d} n'est pas dans vos lots"
                                         + (f" ({texte_lots(lots)})" if lots else ""))
     nom = (d.get("nom") or "").strip()
@@ -499,7 +502,7 @@ def admin():
     connus = {r["type_pass"]: r for r in par_type}
     par_type = [connus.get(t) or {"type_pass": t, "prix": p, "total": 0, "vendus": 0, "entres": 0, "recette": 0}
                 for t, p in PRIX.items()]
-    vendeurs = q("""SELECT u.id, u.nom, u.role, u.actif, u.pin_hash='' supprime,
+    vendeurs = q("""SELECT u.id, u.nom, u.role, u.actif, u.tous, u.pin_hash='' supprime,
         (SELECT COUNT(*) FROM billets b WHERE b.vendeur_id=u.id AND b.statut IN ('actif','utilise')) vendus,
         (SELECT COALESCE(SUM(montant),0) FROM billets b WHERE b.vendeur_id=u.id AND b.statut IN ('actif','utilise') AND mode_paiement='especes') especes,
         (SELECT COALESCE(SUM(montant),0) FROM billets b WHERE b.vendeur_id=u.id AND b.statut IN ('actif','utilise') AND mode_paiement='mobile_money') momo,
@@ -596,6 +599,17 @@ def admin_ajouter(uid):
                   [(uid, t, a, b) for a, b in en_plages(actuels | set(donnes))])
     d.commit()
     flash(f"Remettez à {u['nom']} les billets {nom_type(t)} N° {texte_plages(en_plages(donnes))}.")
+    return redirect(url_for("admin", vue="equipe"))
+
+
+@app.post("/admin/utilisateur/<int:uid>/tous")
+@connecte("admin")
+def admin_tous(uid):
+    """Autorise ou non un vendeur à vendre les billets hors de ses lots."""
+    u = db().execute("SELECT * FROM utilisateurs WHERE id=? AND role='vendeur' AND pin_hash<>''", (uid,)).fetchone() or abort(404)
+    db().execute("UPDATE utilisateurs SET tous=? WHERE id=?", (0 if u["tous"] else 1, uid))
+    db().commit()
+    flash(f"{u['nom']} vend seulement les billets de ses lots." if u["tous"] else f"{u['nom']} peut vendre tous les billets.")
     return redirect(url_for("admin", vue="equipe"))
 
 

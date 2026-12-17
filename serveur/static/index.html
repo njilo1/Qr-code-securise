@@ -134,7 +134,7 @@ function demarrer(u) {
   moi = u; mode = u.role === 'controleur' ? 'controle' : 'vente';
   $('pin').value = ''; $('ecran-connexion').classList.add('cache'); $('appli').classList.remove('cache');
   $('qui').textContent = u.nom;
-  $('role').textContent = mode === 'controle' ? 'Contrôle à l\'entrée' : 'Vente' + ['SIMPLE', 'VIP', 'COUPLE', 'PREMIUM'].map(t => { const p = (u.lots || []).filter(l => l.type === t).map(l => l.debut === l.fin ? n3(l.debut) : `${n3(l.debut)} à ${n3(l.fin)}`);
+  $('role').textContent = mode === 'controle' ? 'Contrôle à l\'entrée' : u.tous ? 'Vente, tous les billets' : 'Vente' + ['SIMPLE', 'VIP', 'COUPLE', 'PREMIUM'].map(t => { const p = (u.lots || []).filter(l => l.type === t).map(l => l.debut === l.fin ? n3(l.debut) : `${n3(l.debut)} à ${n3(l.fin)}`);
     return p.length ? `, ${t === 'VIP' ? t : t[0] + t.slice(1).toLowerCase()} ${p.join(', ')}` : ''; }).join('');
   $('consigne').textContent = mode === 'controle' ? 'Scannez le billet à l\'entrée' : 'Scannez le billet à vendre';
   $('opt-controle').classList.toggle('cache', mode !== 'controle');

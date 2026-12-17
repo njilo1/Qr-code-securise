@@ -98,7 +98,7 @@
  <section class="carte membres"><h2>Membres et argent encaissé</h2><div class="defile"><table class="fiches">
   <thead><tr><th>Nom</th><th class="n">Vendus</th><th class="n">Espèces</th><th class="n">Mobile Money</th><th class="n">Accès</th></tr></thead>
   {% for v in vendeurs %}{% set vend = v.role == 'vendeur' %}{% set total = taille(lots[v.id])|int %}<tbody class="membre">
-   <tr><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><span class="son-nom">{{ v.nom }} {{ etat_membre(v) }}</span><small>{% if not vend %}{{ roles[v.role] }}{% elif v.supprime %}Compte fermé{% else %}{{ nb(lots[v.id]|length, 'lot') }}, {{ nb(total, 'billet') }}{% endif %}</small></div></div></td>
+   <tr><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><span class="son-nom">{{ v.nom }} {{ etat_membre(v) }}</span><small>{% if not vend %}{{ roles[v.role] }}{% elif v.supprime %}Compte fermé{% else %}{{ nb(lots[v.id]|length, 'lot') }}, {{ nb(total, 'billet') }}{% if v.tous %}. Peut vendre tous les billets{% endif %}{% endif %}</small></div></div></td>
     <td class="n" data-label="Vendus">{% if vend %}{{ v.vendus }}{% if total %} sur {{ total }}{% endif %}{% endif %}</td><td class="n" data-label="Espèces">{{ fcfa(v.especes) if vend else '' }}</td><td class="n" data-label="Mobile Money">{{ fcfa(v.momo) if vend else '' }}</td>
     <td class="n">{{ acces(v) }}{% if not v.supprime %}<a class="lien-pin" href="/admin?vue=equipe&amp;pin={{ v.id }}#pin">Changer le PIN<span class="lu"> de {{ v.nom }}</span></a>{% endif %}</td></tr>
    {% if vend and not v.supprime %}<tr class="rang-lots"><td colspan="5"><div class="mes-lots"><ul>{% for l in lots[v.id] %}<li>{{ pass(l.type) }}<span>{{ '%03d'|format(l.debut) }}{% if l.fin != l.debut %} à {{ '%03d'|format(l.fin) }}{% endif %}</span></li>{% else %}<li class="muted">Aucun lot attribué</li>{% endfor %}</ul><a href="/admin?vue=equipe&amp;membre={{ v.id }}#lots">Gérer les billets<span class="lu"> de {{ v.nom }}</span></a></div></td></tr>{% endif %}
@@ -118,6 +118,11 @@
    <label for="a-type">Type de billet</label><select id="a-type" name="type">{% for type in ['SIMPLE','VIP','COUPLE','PREMIUM'] %}<option value="{{ type }}">{{ nom_pass(type) }}, {{ nb(nb_libres[type], 'libre') }}</option>{% endfor %}</select>
    <label for="a-nb">Combien de billets</label><input id="a-nb" name="quantite" type="number" inputmode="numeric" min="1" required>
    <button class="btn">Donner ces billets</button>
+  </form>
+  <form method="post" action="/admin/utilisateur/{{ membre.id }}/tous" class="formulaire ajout">
+   <h3>Vente de tous les billets</h3>
+   <p class="muted">{{ 'Autorisée : ce vendeur peut vendre n\'importe quel billet en stock.' if membre.tous else 'Non autorisée : ce vendeur vend seulement les billets de ses lots.' }}</p>
+   <button class="btn sec">{{ 'Retirer l\'autorisation' if membre.tous else 'Autoriser tous les billets' }}</button>
   </form>
   <h3>Corriger les numéros</h3>
   <form method="post" action="/admin/utilisateur/{{ membre.id }}/lots" class="formulaire">
