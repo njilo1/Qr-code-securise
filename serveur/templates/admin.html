@@ -27,8 +27,8 @@
 {% set libelles = {'stock':'En stock','actif':'Vendu','utilise':'Entré','annule':'Annulé'} %}
 {% set actions = {'activation':'Vente','scan_ok':'Entrée','scan_refuse':'Refus à l\'entrée','annuler':'Annulation','remettre_en_stock':'Remise en stock','reactiver':'Réactivation','corriger':'Correction','conflit_hors_ligne':'Double entrée hors ligne'} %}
 {% set roles = {'vendeur':'Vendeur','controleur':'Contrôleur','admin':'Admin'} %}
-{% set vue = 'pass' if choisi else ('billets' if recherche else request.args.get('vue', 'accueil')) %}
-{% if vue not in ('accueil','equipe','billets','journal','pass') %}{% set vue = 'accueil' %}{% endif %}
+{% set vue = 'pass' if choisi else ('vendeur' if histo else ('billets' if recherche else request.args.get('vue', 'accueil'))) %}
+{% if vue not in ('accueil','equipe','billets','journal','pass','vendeur') %}{% set vue = 'accueil' %}{% endif %}
 {% set titres = {'accueil':'Vue d\'ensemble','equipe':'Équipe','billets':'Billets','journal':'Journal'} %}
 
 <script>document.documentElement.classList.add('js')</script>
@@ -42,7 +42,7 @@
  <button type="button" class="fermer" id="fermer" aria-label="Fermer le menu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
  <div class="marque"><img src="/static/logo.png" alt="" width="40" height="40"><div><b>Gala FS UEB</b><small>18 décembre</small></div></div>
  <nav aria-label="Rubriques">
-  {% for cle, titre in titres.items() %}<a href="/admin?vue={{ cle }}" {% if vue == cle or (vue == 'pass' and cle == 'accueil') %}aria-current="page"{% endif %}>{{ ico(cle) }}{{ titre }}</a>{% endfor %}
+  {% for cle, titre in titres.items() %}<a href="/admin?vue={{ cle }}" {% if vue == cle or (vue == 'pass' and cle == 'accueil') or (vue == 'vendeur' and cle == 'equipe') %}aria-current="page"{% endif %}>{{ ico(cle) }}{{ titre }}</a>{% endfor %}
  </nav>
  <nav class="outils" aria-label="Documents et session">
   <a href="/admin/liste-secours" target="_blank">{{ ico('liste') }}Liste de secours</a>
@@ -53,9 +53,10 @@
 </aside>
 
 <main class="contenu">
-<div class="entete"><div><h1>{{ 'Pass ' ~ nom_pass(choisi) if vue == 'pass' else titres[vue] }}</h1><p>Connecté : {{ nom }}</p></div>
+<div class="entete"><div><h1>{{ 'Pass ' ~ nom_pass(choisi) if vue == 'pass' else ('Ventes de ' ~ histo.nom if vue == 'vendeur' else titres[vue]) }}</h1><p>Connecté : {{ nom }}</p></div>
  {% if vue == 'accueil' %}<a class="bouton" href="/admin/liste-secours" target="_blank">{{ ico('liste') }}Imprimer la liste de secours</a>{% endif %}
- {% if vue == 'pass' %}<a class="bouton" href="/admin">Retour à la vue d'ensemble</a>{% endif %}</div>
+ {% if vue == 'pass' %}<a class="bouton" href="/admin">Retour à la vue d'ensemble</a>{% endif %}
+ {% if vue == 'vendeur' %}<a class="bouton" href="/admin?vue=equipe">Retour à l'équipe</a>{% endif %}</div>
 
 {% if vue == 'accueil' %}
 <div class="grille quatre bilan">
@@ -72,7 +73,7 @@
 </div>
 <div class="grille deux">
  <section class="carte"><div class="titre-carte"><h2>Ventes par vendeur</h2><a href="/admin?vue=equipe">Voir l'équipe</a></div>
-  <ul class="liste">{% for v in vendeurs if v.role == 'vendeur' %}<li><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><b>{{ v.nom }}</b><span>{% if not v.supprime %}{{ nb(lots[v.id]|length, 'lot') }}, {% endif %}{{ nb(v.vendus, 'billet') }} vendu{{ 's' if v.vendus > 1 else '' }}{% if v.reduits %}, dont {{ v.reduits }} à prix réduit{% endif %}</span></div></div>
+  <ul class="liste">{% for v in vendeurs if v.role == 'vendeur' %}<li><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><b><a class="lien-nom" href="/admin?vendeur={{ v.id }}">{{ v.nom }}</a></b><span>{% if not v.supprime %}{{ nb(lots[v.id]|length, 'lot') }}, {% endif %}{{ nb(v.vendus, 'billet') }} vendu{{ 's' if v.vendus > 1 else '' }}{% if v.reduits %}, dont {{ v.reduits }} à prix réduit{% endif %}</span></div></div>
    <div class="fin"><b>{{ fcfa(v.especes) }} FCFA</b><span>en espèces à reverser</span></div></li>{% else %}<li class="vide">Aucun vendeur. Ajoutez-en un dans Équipe.</li>{% endfor %}</ul></section>
  <section class="carte"><div class="titre-carte"><h2>Activité récente</h2><a href="/admin?vue=journal">Voir le journal</a></div>
   <ul class="liste">{% for j in journal[:6] %}<li><div><b>{{ actions.get(j.action, j.action) }}{% if j.numero %}, billet {{ '%03d'|format(j.numero) }}{% endif %}</b><span>{{ j.unom or '' }}</span></div><span class="fin">{{ quand(j.horodatage) }}</span></li>{% else %}<li class="vide">Aucune opération pour le moment.</li>{% endfor %}</ul></section>
@@ -93,12 +94,29 @@
  {% else %}<tr><td colspan="6" class="vide">Aucun vendeur. Ajoutez-en un dans Équipe.</td></tr>{% endfor %}</tbody></table></div></section>
 {% else %}<section class="carte"><p class="vide">Aucun billet de ce type importé pour le moment.</p></section>{% endfor %}
 
+{% elif vue == 'vendeur' %}
+{% set especes = ventes|selectattr('mode_paiement','equalto','especes')|sum(attribute='montant') %}
+{% set momo = ventes|selectattr('mode_paiement','equalto','mobile_money')|sum(attribute='montant') %}
+<div class="grille quatre bilan">
+ <section class="carte chiffre forte"><div class="haut">Billets vendus<span class="pastille">{{ ico('billets') }}</span></div><strong>{{ ventes|length }}</strong><p>{{ ventes|selectattr('statut','equalto','utilise')|list|length }} déjà entrés</p></section>
+ <section class="carte chiffre"><div class="haut">Espèces<span class="pastille">{{ ico('argent') }}</span></div><strong>{{ fcfa(especes) }} <small>FCFA</small></strong><p>à reverser</p></section>
+ <section class="carte chiffre"><div class="haut">Mobile Money<span class="pastille">{{ ico('argent') }}</span></div><strong>{{ fcfa(momo) }} <small>FCFA</small></strong><p>{{ ventes|selectattr('promo')|list|length }} à prix réduit</p></section>
+</div>
+<div class="grille quatre">
+ {% for t in ['SIMPLE','VIP','COUPLE','PREMIUM'] %}{% set n = ventes|selectattr('type_pass','equalto',t)|list|length %}<section class="carte chiffre type {{ t }}"><span class="haut">Pass {{ nom_pass(t) }}</span><strong>{{ n }}</strong><p>{{ nb(n, 'billet') }} vendu{{ 's' if n > 1 else '' }}</p></section>{% endfor %}
+</div>
+<section class="carte"><h2>Billets vendus par {{ histo.nom }}</h2><div class="defile"><table class="fiches">
+ <thead><tr><th>Vente</th><th>N°</th><th>Pass</th><th>Acheteur</th><th>Téléphone</th><th class="n">Montant</th><th>Paiement</th><th>Entrée</th></tr></thead>
+ <tbody>{% for b in ventes %}<tr><td data-label="Vente">{{ quand(b.date_vente) }}</td><td data-label="Billet N°">{{ '%03d'|format(b.numero) }}</td><td data-label="Pass">{{ pass(b.type_pass) }}</td><td data-label="Acheteur">{{ b.nom }}</td><td data-label="Téléphone">{{ b.telephone }}</td>
+  <td class="n" data-label="Montant"><span>{{ fcfa(b.montant) }}{% if b.promo %} <span class="muted">(réduit)</span>{% endif %}</span></td><td data-label="Paiement">{{ 'Mobile Money' if b.mode_paiement == 'mobile_money' else 'Espèces' }}</td><td data-label="Entrée">{{ 'Entré' if b.statut == 'utilise' else 'Pas encore' }}</td></tr>
+ {% else %}<tr><td colspan="8" class="vide">{{ histo.nom }} n'a encore vendu aucun billet.</td></tr>{% endfor %}</tbody></table></div></section>
+
 {% elif vue == 'equipe' %}
 <div class="grille equipe">
  <section class="carte membres"><h2>Membres et argent encaissé</h2><div class="defile"><table class="fiches">
   <thead><tr><th>Nom</th><th class="n">Vendus</th><th class="n">Espèces</th><th class="n">Mobile Money</th><th class="n">Accès</th></tr></thead>
   {% for v in vendeurs %}{% set vend = v.role == 'vendeur' %}{% set total = taille(lots[v.id])|int %}<tbody class="membre">
-   <tr><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><span class="son-nom">{{ v.nom }} {{ etat_membre(v) }}</span><small>{% if not vend %}{{ roles[v.role] }}{% elif v.supprime %}Compte fermé{% else %}{{ nb(lots[v.id]|length, 'lot') }}, {{ nb(total, 'billet') }}{% if v.tous %}. Peut vendre tous les billets{% endif %}{% endif %}</small></div></div></td>
+   <tr><td><div class="personne"><span class="avatar" aria-hidden="true">{{ v.nom[:1]|upper }}</span><div><span class="son-nom">{% if vend and not v.supprime %}<a class="lien-nom" href="/admin?vendeur={{ v.id }}">{{ v.nom }}</a>{% else %}{{ v.nom }}{% endif %} {{ etat_membre(v) }}</span><small>{% if not vend %}{{ roles[v.role] }}{% elif v.supprime %}Compte fermé{% else %}{{ nb(lots[v.id]|length, 'lot') }}, {{ nb(total, 'billet') }}{% if v.tous %}. Peut vendre tous les billets{% endif %}{% endif %}</small></div></div></td>
     <td class="n" data-label="Vendus">{% if vend %}{{ v.vendus }}{% if total %} sur {{ total }}{% endif %}{% endif %}</td><td class="n" data-label="Espèces">{{ fcfa(v.especes) if vend else '' }}</td><td class="n" data-label="Mobile Money">{{ fcfa(v.momo) if vend else '' }}</td>
     <td class="n">{{ acces(v) }}{% if not v.supprime %}<a class="lien-pin" href="/admin?vue=equipe&amp;pin={{ v.id }}#pin">Changer le PIN<span class="lu"> de {{ v.nom }}</span></a>{% endif %}</td></tr>
    {% if vend and not v.supprime %}<tr class="rang-lots"><td colspan="5"><div class="mes-lots"><ul>{% for l in lots[v.id] %}<li>{{ pass(l.type) }}<span>{{ '%03d'|format(l.debut) }}{% if l.fin != l.debut %} à {{ '%03d'|format(l.fin) }}{% endif %}</span></li>{% else %}<li class="muted">Aucun lot attribué</li>{% endfor %}</ul><a href="/admin?vue=equipe&amp;membre={{ v.id }}#lots">Gérer les billets<span class="lu"> de {{ v.nom }}</span></a></div></td></tr>{% endif %}

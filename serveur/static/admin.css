@@ -175,3 +175,5 @@ section.type .jour{grid-template-rows:20px 140px 20px}
 @media (max-width:340px){.quatre,.bilan{grid-template-columns:minmax(0,1fr)}}
 
 #lots h3{margin:14px 0 10px}
+.lien-nom{color:inherit;text-decoration:underline;text-decoration-color:var(--bord-fort);text-underline-offset:3px;font-weight:700}
+.lien-nom:hover{color:var(--rouge)}

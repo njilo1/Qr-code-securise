@@ -524,10 +524,15 @@ def admin():
         like = f"%{recherche}%"
         trouves = q("SELECT * FROM billets WHERE nom LIKE ? OR telephone LIKE ? OR CAST(numero AS TEXT)=?"
                     " ORDER BY numero LIMIT 50", (like, like, recherche.lstrip("0") or "0")).fetchall()
+    histo = next((v for v in vendeurs if v["id"] == request.args.get("vendeur", type=int)
+                  and v["role"] == "vendeur"), None)
+    ventes = q("""SELECT numero, type_pass, prix, montant, promo, mode_paiement, nom, telephone, date_vente, statut,
+        date_entree FROM billets WHERE vendeur_id=? AND statut IN ('actif','utilise')
+        ORDER BY date_vente DESC, numero DESC""", (histo["id"],)).fetchall() if histo else []
     choisi = request.args.get("pass") if request.args.get("pass") in PRIX else None
     jours, courbes = evolution_ventes()
     libres = {t: numeros_libres(t) for t in PRIX}
-    return render_template("admin.html", libres={t: texte_plages(en_plages(n)) for t, n in libres.items()},
+    return render_template("admin.html", histo=histo, ventes=ventes, libres={t: texte_plages(en_plages(n)) for t, n in libres.items()},
                            nb_libres={t: len(n) for t, n in libres.items()},
                            remises=q(SQL_REMISES).fetchone()[0], remise=REMISE, remise_max=REMISE_MAX,
                            saisies={v["id"]: {t: texte_plages([(x["debut"], x["fin"]) for x in lots[v["id"]] if x["type"] == t])
